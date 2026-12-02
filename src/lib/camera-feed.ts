@@ -114,3 +114,27 @@ export function offPlatformView(state: {
   // confident label is worse than no picture.
   return state.offline ? 'offline' : 'inline';
 }
+
+
+export interface FeedPresentation {
+  label: string;
+  status: string;
+  live: boolean;
+}
+
+/** Labels the media actually displayed, not the source's marketing description. */
+export function feedPresentation(
+  streamType: string,
+  options: { resolvedEmbed?: boolean; liveAtSource?: boolean } = {},
+): FeedPresentation {
+  if (options.liveAtSource) return { label: 'SNAPSHOT', status: 'LIVE VIDEO AT SOURCE', live: false };
+  if (options.resolvedEmbed) return { label: 'YOUTUBE LIVE', status: 'LIVE STREAM', live: true };
+  switch (streamType.toLowerCase()) {
+    case 'jpg': return { label: 'SNAPSHOT', status: 'SNAPSHOT AVAILABLE', live: false };
+    case 'mp4': return { label: 'VIDEO CLIP', status: 'CLIP AVAILABLE', live: false };
+    case 'hls':
+    case 'mjpeg': return { label: 'LIVE STREAM', status: 'LIVE STREAM', live: true };
+    case 'iframe': return { label: 'EMBEDDED FEED', status: 'EMBEDDED FEED', live: false };
+    default: return { label: 'MEDIA FEED', status: 'MEDIA AVAILABLE', live: false };
+  }
+}
