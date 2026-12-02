@@ -2638,3 +2638,17 @@ path.oi-graph-in { animation: oi-edge-in 0.9s ease-out both; }
   .vision-lock, .vision-flash, .vision-chip, .vision-grow, .vision-rise { animation: none; }
   .vision-region { transition: none; }
 }
+
+
+/* Camera workspace light theme tokens. Scoped to the route by its theme toggle. */
+body.theme-light{
+  --gold-rgb:135,111,65;--cyan-rgb:0,107,125;
+  --bg-void:#f3f1eb;--bg-primary:#f7f6f1;--bg-secondary:#eceae2;--bg-tertiary:#e5e2d8;
+  --bg-panel:rgba(250,249,245,.96);--bg-panel-solid:#faf9f5;
+  --gold-primary:#8a713f;--gold-light:#a98f58;--gold-dim:#6e592f;--gold-glow:rgba(138,113,63,.16);
+  --cyan-primary:#08758a;--cyan-dim:#155767;--cyan-glow:rgba(8,117,138,.12);
+  --border-primary:rgba(73,82,70,.2);--border-secondary:rgba(73,82,70,.12);--border-active:rgba(138,113,63,.48);--border-cyan:rgba(8,117,138,.24);
+  --text-primary:#273128;--text-secondary:#58645a;--text-muted:#748075;--text-heading:#202a23;--text-gold:#80683b;--text-cyan:#08758a;
+  --scrollbar-thumb:rgba(73,82,70,.22);--scrollbar-thumb-hover:rgba(73,82,70,.38);--hover-accent:rgba(73,82,70,.06);
+  --map-cctv:#1a8055;--map-flight-civil:#08758a;--map-flight-private:#9a741f;--map-flight-gov:#a65b20;--map-flight-unknown:#60736a;
+}
