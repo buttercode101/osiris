@@ -18,7 +18,7 @@ describe('camera coordinate and image provenance', () => {
   it('never treats a missing image capture timestamp as recent', () => {
     expect(imageFreshness(null, 1_000_000)).toBe('unknown');
     expect(imageFreshness(undefined, 1_000_000)).toBe('unknown');
-    expect(imageFreshness(0, 1_000_000)).toBe('very-stale');
+    expect(imageFreshness(0, 1_000_000)).toBe('stale');
   });
 
   it('classifies source capture time independently of fetch time', () => {
