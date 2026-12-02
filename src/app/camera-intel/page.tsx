@@ -50,11 +50,27 @@ function retrievalLabel(camera: CameraRecord) {
   return typeof camera.imageFetchedAt === 'number' && Number.isFinite(camera.imageFetchedAt) ? 'Retrieved ' + new Date(camera.imageFetchedAt).toLocaleString() : 'Retrieval time unknown';
 }
 function parseMapLocation(raw: string): { lat: number; lng: number } | null {
-  const value = raw.trim(); if (!value) return null;
-  const patterns = [/@(-?\\d+(?:\\.\\d+)?),\\s*(-?\\d+(?:\\.\\d+)?)/, /!3d(-?\\d+(?:\\.\\d+)?)!4d(-?\\d+(?:\\.\\d+)?)/, /^\\s*(-?\\d+(?:\\.\\d+)?)[,\\s]+(-?\\d+(?:\\.\\d+)?)\\s*$/];
+  const value = raw.trim();
+  if (!value) return null;
+  const patterns = [
+    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+    /^\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*$/,
+  ];
   const candidates = [value];
-  try { const url = new URL(value); for (const key of ['q', 'query', 'll', 'center', 'destination']) { const v = url.searchParams.get(key); if (v) candidates.push(v); } } catch { /* Plain coordinate pair. */ }
-  for (const candidate of candidates) for (const pattern of patterns) { const match = candidate.match(pattern); if (match) { const lat = Number(match[1]), lng = Number(match[2]); if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng }; } }
+  try {
+    const url = new URL(value);
+    for (const key of ['q', 'query', 'll', 'center', 'destination']) {
+      const candidate = url.searchParams.get(key);
+      if (candidate) candidates.push(candidate);
+    }
+  } catch { /* Plain coordinates are supported too. */ }
+  for (const candidate of candidates) for (const pattern of patterns) {
+    const match = candidate.match(pattern);
+    if (!match) continue;
+    const lat = Number(match[1]), lng = Number(match[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
   return null;
 }
 
@@ -287,9 +303,9 @@ export default function CameraIntelligenceWorkspace() {
     const name = saveName.trim();
     if (!name) { setNotice('Enter a name before saving.'); return; }
     if (mode === 'route' && routeCoordinates.length >= 2) {
-      setSaved(previous => ({ ...previous, routes: [{ id: makeId(), name, coordinates: routeCoordinates, savedAt: Date.now() }, ...previous.routes.filter(item => item.name !== name)].slice(0, 30) }));
+      setSaved(previous => ({ ...previous, routes: [{ id: makeId(), name, coordinates: routeCoordinates, savedAt: Date.now() }, ...previous.routes.filter(item => item.name !== name)].slice(0, 3) }));
     } else if (mode === 'area' && selectedArea) {
-      setSaved(previous => ({ ...previous, areas: [{ id: makeId(), name, shape: { ...selectedArea, name }, savedAt: Date.now() }, ...previous.areas.filter(item => item.name !== name)].slice(0, 30) }));
+      setSaved(previous => ({ ...previous, areas: [{ id: makeId(), name, shape: { ...selectedArea, name }, savedAt: Date.now() }, ...previous.areas.filter(item => item.name !== name)].slice(0, 2) }));
     } else { setNotice('Create a route or area before saving.'); return; }
     setSaveName(''); setNotice('Saved on this device. No account required.');
   };
@@ -370,7 +386,7 @@ export default function CameraIntelligenceWorkspace() {
             {incident ? <>
               <div className="ci-location-card"><div><span className="ci-eyebrow">SELECTED LOCATION</span><strong>{incident.lat.toFixed(5)}, {incident.lng.toFixed(5)}</strong><small>Created {new Date(incident.createdAt).toLocaleString()}</small></div><button className="ci-icon-button" onClick={() => setIncident(null)} aria-label="Clear incident"><X size={16} /></button></div>
               <div className="ci-radius-control"><label htmlFor="ci-radius">Search radius</label><select id="ci-radius" value={radius} onChange={event => { setRadius(Number(event.target.value)); setIncident(previous => previous ? { ...previous, cameraIds: [] } : previous); }}><option value={5}>5 km</option><option value={8}>8 km</option><option value={15}>15 km</option><option value={30}>30 km</option><option value={50}>50 km</option></select></div>
-              <div className="ci-stat-grid"><Stat label="NEARBY CAMERAS" value={String(incidentRows.length)} note="Nearest first" /><Stat label="IMAGE AGE" value="Unknown" note="Source capture time not supplied" /></div>
+              <div className="ci-stat-grid"><Stat label="NEARBY CAMERAS" value={String(incidentRows.length)} note="Nearest first" /><Stat label="IMAGE AGE" value={incidentRows.some(camera => typeof camera.imageTimestamp === 'number') ? 'Timestamped' : 'Unknown'} note="Capture time is shown per camera" /></div>
               <div className="ci-section-title"><strong>Nearby observations</strong><div className="ci-section-actions">
                 {incidentRows.length > 1 && <button onClick={() => openWall(incidentRows)}><Layers3 size={13} /> Open camera wall</button>}
                 <button onClick={refreshIncident} disabled={refreshing}><RefreshCw size={13} className={refreshing ? 'ci-spin' : ''} /> Refresh</button>
@@ -396,7 +412,7 @@ export default function CameraIntelligenceWorkspace() {
             {drawMode === 'line' && <div className="ci-draw-controls"><span>{drawProgress?.vertices || 0} points · {(drawProgress?.lengthKm || 0).toFixed(1)} km</span><button onClick={() => setDrawCommand({ action: 'undo', seq: ++drawSeq.current })}>Undo</button><button disabled={!drawProgress?.closable} onClick={() => setDrawCommand({ action: 'finish', seq: ++drawSeq.current })}>Finish</button><button onClick={() => setDrawCommand({ action: 'cancel', seq: ++drawSeq.current })}>Cancel</button></div>}
             {routeResult ? <>
               <div className="ci-location-card"><div><span className="ci-eyebrow">ROUTE PATH</span><strong>{routeResult.routeLengthKm.toFixed(1)} km</strong><small>{routeResult.cameras.length} cameras within 3 km of path</small></div><button className="ci-icon-button" onClick={reverseRoute} aria-label="Reverse travel direction"><ArrowDownUp size={17} /></button></div>
-              <div className="ci-stat-grid"><Stat label="CAMERAS / 100 KM" value={routeResult.camerasPer100Km.toFixed(1)} /><Stat label="LARGEST CAMERA GAP" value={formatDistance(routeResult.largestCameraGapKm)} /><Stat label="RECENT IMAGES" value={routeResult.recentCameraPercent === null ? 'Unknown' : routeResult.recentCameraPercent.toFixed(0) + '%'} note="Source capture timestamps unavailable" /><Stat label="DIRECTION" value={routeDirection === 'forward' ? 'Forward' : 'Reversed'} /></div>
+              <div className="ci-stat-grid"><Stat label="CAMERAS / 100 KM" value={routeResult.camerasPer100Km.toFixed(1)} /><Stat label="LARGEST CAMERA GAP" value={formatDistance(routeResult.largestCameraGapKm)} /><Stat label="RECENT IMAGES" value={routeResult.recentCameraPercent === null ? 'Unknown' : routeResult.recentCameraPercent.toFixed(0) + '%'} note={routeResult.recentCameraPercent === null ? 'Source capture times unavailable' : 'Based on source capture times'} /><Stat label="DIRECTION" value={routeDirection === 'forward' ? 'Forward' : 'Reversed'} /></div>
               <div className="ci-coverage-note"><Activity size={15} /><span>Coverage describes camera positions only. It does not indicate road conditions or route safety.</span></div>
               <div className="ci-section-title"><strong>Along your route</strong><div className="ci-section-actions"><span>{routeRows.length} observations</span>{routeRows.length > 1 && <button onClick={() => openWall(routeRows)}><Layers3 size={13} /> Open route wall</button>}</div></div>
               {routeRows.length ? <><div className="ci-camera-list">{visibleRouteRows.map((camera, index) => <CameraRow key={camera.id} camera={camera} index={index} onOpen={openCamera} distance={formatDistance(camera.distanceAlongRouteKm || 0) + ' along · ' + formatDistance(camera.distanceKm || 0) + ' off'} />)}</div>{routeRows.length > 40 && <button className="ci-show-more" onClick={() => setShowAllRouteCameras(value => !value)}>{showAllRouteCameras ? 'Show first 40' : 'Show all ' + routeRows.length + ' cameras'}</button>}</>
