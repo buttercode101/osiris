@@ -48,8 +48,12 @@ describe('CCTV partial responses', () => {
   it('rejects incomplete or invalid proximity coordinates', async () => {
     const incomplete = await GET(new Request('http://localhost/api/cctv?lat=51.5'));
     const invalid = await GET(new Request('http://localhost/api/cctv?lat=91&lng=0'));
+    const empty = await GET(new Request('http://localhost/api/cctv?lat=&lng=0'));
+    const emptyRadius = await GET(new Request('http://localhost/api/cctv?lat=51.5&lng=-0.1&radius='));
     expect(incomplete.status).toBe(400);
     expect(invalid.status).toBe(400);
+    expect(empty.status).toBe(400);
+    expect(emptyRadius.status).toBe(400);
   });
 
   it('marks slow regions as pending instead of silently treating them as complete', async () => {
