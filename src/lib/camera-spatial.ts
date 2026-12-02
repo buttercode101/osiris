@@ -231,9 +231,7 @@ export function routeCoverage<T extends SpatialCamera>(
     cameras: ordered.cameras,
     largestCameraGapKm,
     camerasPer100Km: ordered.routeLengthKm > 0 ? ordered.cameras.length / ordered.routeLengthKm * 100 : 0,
-    routeKmWithRecentObservation,
-    recentCoveragePercent: routeKmWithRecentObservation === null || ordered.routeLengthKm === 0
-      ? null
-      : routeKmWithRecentObservation / ordered.routeLengthKm * 100,
+    recentCameras,
+    recentCameraPercent,
   };
 }
