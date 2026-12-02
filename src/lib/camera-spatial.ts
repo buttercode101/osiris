@@ -61,7 +61,7 @@ export function validCameraCoordinate(camera: Pick<SpatialCamera, 'lat' | 'lng'>
 }
 
 export function imageFreshness(imageTimestamp: number | null | undefined, now = Date.now()): ImageFreshness {
-  if (!Number.isFinite(imageTimestamp) || !imageTimestamp || imageTimestamp! > now + 60_000) return 'unknown';
+  if (typeof imageTimestamp !== 'number' || !Number.isFinite(imageTimestamp) || imageTimestamp > now + 60_000) return 'unknown';
   const age = Math.max(0, now - imageTimestamp!);
   if (age < 2 * MINUTE) return 'recent';
   if (age < 10 * MINUTE) return 'delayed';
@@ -218,7 +218,7 @@ export function routeCoverage<T extends SpatialCamera>(
   }
 
   const allHaveCaptureTimes = ordered.cameras.length > 0 &&
-    ordered.cameras.every(c => Number.isFinite(c.camera.imageTimestamp) && !!c.camera.imageTimestamp);
+    ordered.cameras.every(c => typeof c.camera.imageTimestamp === 'number' && Number.isFinite(c.camera.imageTimestamp));
   const recentCameras = allHaveCaptureTimes
     ? ordered.cameras.filter(c => now >= c.camera.imageTimestamp! && now - c.camera.imageTimestamp! <= recentWithinMs).length
     : null;
