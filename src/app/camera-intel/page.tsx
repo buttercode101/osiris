@@ -10,7 +10,7 @@ import {
   CircleDot, Crosshair, Focus, Layers3, LocateFixed, MapPin, Maximize2,
   Minus, Pentagon, RefreshCw, Route, Share2, ShieldAlert, Trash2, X,
 } from 'lucide-react';
-import { camerasInArea, imageFreshness, nearestCameras, routeCoverage, type SpatialCamera } from '@/lib/camera-spatial';
+import { camerasInArea, imageFreshness, isSimpleRing, nearestCameras, routeCoverage, type SpatialCamera } from '@/lib/camera-spatial';
 import { formatArea, formatDistance, haversine } from '@/lib/geo';
 import { loadCameraCatalog, mergeCameraCatalog } from '@/lib/camera-catalog';
 import { toShape, queryRing, type DrawMode, type DrawProgress, type DrawResult, type DrawnShape } from '@/lib/draw';
@@ -186,7 +186,11 @@ export default function CameraIntelligenceWorkspace() {
       return;
     }
     const shape = toShape(result, areas, areas.length);
-    if (shape.geojson.geometry.type !== 'Polygon' || shape.areaKm2 <= 0) { setNotice('That boundary is too small or invalid. Draw a larger area.'); return; }
+    const ring = areaRing(shape);
+    if (shape.geojson.geometry.type !== 'Polygon' || shape.areaKm2 < 0.001 || !ring || !isSimpleRing(ring)) {
+      setNotice('That boundary is too small, repeated, or self-crossing. Redraw a simple area.');
+      return;
+    }
     setAreas(previous => [...previous.filter(item => item.id !== shape.id), shape]);
     setSelectedAreaId(shape.id); setMode('area');
     setNotice('Area boundary saved in this workspace.');

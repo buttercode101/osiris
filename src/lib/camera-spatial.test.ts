@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   camerasAlongRoute, camerasInArea, imageFreshness, nearestCameras,
-  pointInCameraArea, routeCoverage, validCameraCoordinate,
+  isSimpleRing, pointInCameraArea, routeCoverage, validCameraCoordinate,
   type SpatialCamera,
 } from './camera-spatial';
 
@@ -60,6 +60,15 @@ describe('area selection', () => {
     expect(pointInCameraArea([3, 1], ring)).toBe(false);
   });
 
+  it('rejects self-crossing and repeated-vertex boundaries', () => {
+    const bowTie: [number, number][] = [[0, 0], [2, 2], [0, 2], [2, 0], [0, 0]];
+    const repeated: [number, number][] = [[0, 0], [2, 0], [1, 1], [2, 2], [0, 2], [1, 1], [0, 0]];
+    expect(isSimpleRing(ring)).toBe(true);
+    expect(isSimpleRing(bowTie)).toBe(false);
+    expect(isSimpleRing(repeated)).toBe(false);
+    expect(camerasInArea([cam('inside', 1, 1)], bowTie).inside).toEqual([]);
+  });
+
   it('separates cameras inside the drawn area from nearby outside cameras', () => {
     const result = camerasInArea([cam('inside', 1, 1), cam('outside', 1, 2.01), cam('far', 1, 5)], ring, 2);
     expect(result.inside.map(x => x.id)).toEqual(['inside']);
@@ -102,6 +111,12 @@ describe('route projection and coverage', () => {
     expect(coverage.camerasPer100Km).toBeGreaterThan(0);
     expect(coverage.largestCameraGapKm).toBeGreaterThan(50);
     expect(coverage.recentCameraPercent).toBeNull();
+  });
+
+  it('rejects an invalid route vertex instead of silently bridging across it', () => {
+    const result = camerasAlongRoute([cam('near', 0, 1)], [[0, 0], [Number.NaN, 1], [2, 0]], 3);
+    expect(result.routeLengthKm).toBe(0);
+    expect(result.cameras).toEqual([]);
   });
 
   it('does not count cameras outside the route corridor', () => {

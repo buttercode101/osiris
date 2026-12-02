@@ -105,6 +105,49 @@ function pointOnSegment(point: LngLat, a: LngLat, b: LngLat, epsilon = 1e-9): bo
 }
 
 /** Ray casting with polygon boundaries counted as inside. Coordinates are [lng, lat]. */
+function orientation(a: LngLat, b: LngLat, c: LngLat): number {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+function onSegment(a: LngLat, b: LngLat, p: LngLat): boolean {
+  const epsilon = 1e-12;
+  return Math.abs(orientation(a, b, p)) <= epsilon &&
+    p[0] >= Math.min(a[0], b[0]) - epsilon && p[0] <= Math.max(a[0], b[0]) + epsilon &&
+    p[1] >= Math.min(a[1], b[1]) - epsilon && p[1] <= Math.max(a[1], b[1]) + epsilon;
+}
+
+function segmentsIntersect(a: LngLat, b: LngLat, c: LngLat, d: LngLat): boolean {
+  const o1 = orientation(a, b, c), o2 = orientation(a, b, d);
+  const o3 = orientation(c, d, a), o4 = orientation(c, d, b);
+  if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) &&
+      ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0))) return true;
+  return (o1 === 0 && onSegment(a, b, c)) || (o2 === 0 && onSegment(a, b, d)) ||
+    (o3 === 0 && onSegment(c, d, a)) || (o4 === 0 && onSegment(c, d, b));
+}
+
+/** Reject malformed, repeated-vertex, and self-crossing area boundaries. */
+export function isSimpleRing(ring: readonly LngLat[]): boolean {
+  const points = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] &&
+    ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : [...ring];
+  if (points.length < 3 || points.some(point =>
+    !Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1]) ||
+    point[0] < -180 || point[0] > 180 || point[1] < -90 || point[1] > 90)) return false;
+  const keys = new Set(points.map(point => point[0] + ',' + point[1]));
+  if (keys.size !== points.length) return false;
+  for (let i = 0; i < points.length; i++) {
+    const next = points[(i + 1) % points.length];
+    if (points[i][0] === next[0] && points[i][1] === next[1]) return false;
+  }
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i], b = points[(i + 1) % points.length];
+    for (let j = i + 1; j < points.length; j++) {
+      if (j === i || j === (i + 1) % points.length || i === (j + 1) % points.length) continue;
+      if (segmentsIntersect(a, b, points[j], points[(j + 1) % points.length])) return false;
+    }
+  }
+  return true;
+}
+
 export function pointInCameraArea(point: LngLat, ring: readonly LngLat[]): boolean {
   if (ring.length < 3 || !point.every(Number.isFinite)) return false;
   let inside = false;
@@ -135,9 +178,10 @@ function projectToSegment(point: LngLat, start: LngLat, end: LngLat) {
 }
 
 function validRoute(route: readonly LngLat[]): LngLat[] {
-  return route.filter(p => Array.isArray(p) && p.length >= 2 &&
-    Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
-    p[0] >= -180 && p[0] <= 180 && p[1] >= -90 && p[1] <= 90);
+  if (route.length < 2 || route.some(p => !Array.isArray(p) || p.length < 2 ||
+    !Number.isFinite(p[0]) || !Number.isFinite(p[1]) ||
+    p[0] < -180 || p[0] > 180 || p[1] < -90 || p[1] > 90)) return [];
+  return [...route];
 }
 
 /** Project each camera onto the nearest route segment, then sort in travel direction. */
@@ -186,7 +230,7 @@ export function camerasInArea<T extends SpatialCamera>(
   ring: readonly LngLat[],
   outsideNearKm = 5,
 ) {
-  if (ring.length < 3 || outsideNearKm < 0) return { inside: [] as T[], nearOutside: [] as LocatedCamera<T>[] };
+  if (!isSimpleRing(ring) || !Number.isFinite(outsideNearKm) || outsideNearKm < 0) return { inside: [] as T[], nearOutside: [] as LocatedCamera<T>[] };
   const inside: T[] = [];
   const nearOutside: LocatedCamera<T>[] = [];
   const closedRing = ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
