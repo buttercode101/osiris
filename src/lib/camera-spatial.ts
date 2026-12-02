@@ -43,10 +43,10 @@ export interface RouteCoverage<T extends SpatialCamera = SpatialCamera> {
   cameras: RouteCamera<T>[];
   largestCameraGapKm: number;
   camerasPer100Km: number;
-  /** Null when source capture timestamps are not available for every camera. */
-  routeKmWithRecentObservation: number | null;
-  /** Null when source capture timestamps are not available for every camera. */
-  recentCoveragePercent: number | null;
+  /** Count of cameras with a source-captured image inside the recent window; null if timestamps are incomplete. */
+  recentCameras: number | null;
+  /** Share of cameras with a source-captured image inside the recent window; null if timestamps are incomplete. */
+  recentCameraPercent: number | null;
 }
 
 const EARTH_RADIUS_KM = 6371;
@@ -180,7 +180,10 @@ export function camerasInArea<T extends SpatialCamera>(
   if (ring.length < 3 || outsideNearKm < 0) return { inside: [] as T[], nearOutside: [] as LocatedCamera<T>[] };
   const inside: T[] = [];
   const nearOutside: LocatedCamera<T>[] = [];
-  const boundarySegments = ring.slice(1).map((point, i) => [ring[i], point] as const);
+  const closedRing = ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+    ? [...ring]
+    : [...ring, ring[0]];
+  const boundarySegments = closedRing.slice(1).map((point, i) => [closedRing[i], point] as const);
   for (const camera of cameras) {
     if (!validCameraCoordinate(camera)) continue;
     const point: LngLat = [camera.lng, camera.lat];
@@ -216,16 +219,12 @@ export function routeCoverage<T extends SpatialCamera>(
 
   const allHaveCaptureTimes = ordered.cameras.length > 0 &&
     ordered.cameras.every(c => Number.isFinite(c.camera.imageTimestamp) && !!c.camera.imageTimestamp);
-  let routeKmWithRecentObservation: number | null = null;
-  if (allHaveCaptureTimes) {
-    const recent = ordered.cameras.filter(c => now - c.camera.imageTimestamp! <= recentWithinMs && now >= c.camera.imageTimestamp!);
-    // A point observation is not continuous coverage. Report only the route
-    // distance between recent observations as a conservative sampled span.
-    const recentPositions = [0, ...recent.map(c => c.distanceAlongRouteKm), ordered.routeLengthKm].sort((a, b) => a - b);
-    routeKmWithRecentObservation = recent.length
-      ? Math.max(0, ordered.routeLengthKm - Math.max(...recentPositions.slice(1).map((p, i) => p - recentPositions[i])))
-      : 0;
-  }
+  const recentCameras = allHaveCaptureTimes
+    ? ordered.cameras.filter(c => now >= c.camera.imageTimestamp! && now - c.camera.imageTimestamp! <= recentWithinMs).length
+    : null;
+  const recentCameraPercent = recentCameras === null
+    ? null
+    : recentCameras / ordered.cameras.length * 100;
 
   return {
     routeLengthKm: ordered.routeLengthKm,
