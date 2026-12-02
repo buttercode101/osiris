@@ -1858,6 +1858,7 @@ export default function Dashboard() {
       <motion.div data-hud initial={{ opacity: 0 }} animate={{ opacity: revealed ? 1 : 0 }} transition={hudIn(0.35)} className="status-bar-desktop absolute top-4 right-6 z-[200] pointer-events-none flex items-center gap-3 text-[10px] font-mono tracking-widest text-[var(--text-muted)]">
 
         <span className="hidden lg:inline-flex items-center gap-1.5">
+          <a href="/camera-intel" className="pointer-events-auto inline-flex items-center gap-2 border border-[#D4AF37]/30 bg-black/75 px-3 py-2 text-[9px] font-mono tracking-[0.16em] text-[#E8D49A] hover:bg-[#D4AF37]/10 transition-colors">CAMERA INTELLIGENCE ↗</a>
           <ZuluClock />
         </span>
 
