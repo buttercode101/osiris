@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isHostedOffPlatform, liveFeedAtSource, localEmbed, needsResolution, offPlatformView } from './camera-feed';
+import { feedPresentation, isHostedOffPlatform, liveFeedAtSource, localEmbed, needsResolution, offPlatformView } from './camera-feed';
 
 const SKY = 'https://www.skylinewebcams.com/en/webcam/japan/gunma/yubatake/yubatake.html';
 const WATCH = 'https://www.youtube.com/watch?v=UemFRPrl1hk';
@@ -167,5 +167,29 @@ describe('liveFeedAtSource', () => {
     expect(liveFeedAtSource(undefined)).toBeNull();
     expect(liveFeedAtSource({})).toBeNull();
     expect(liveFeedAtSource({ feed_url: JPG })).toBeNull();
+  });
+});
+
+
+describe('feedPresentation', () => {
+  it('never labels a refreshed still image as a live stream', () => {
+    expect(feedPresentation('jpg')).toEqual({ label: 'SNAPSHOT', status: 'SNAPSHOT AVAILABLE', live: false });
+  });
+
+  it('does not call looping MP4 clips live streams', () => {
+    expect(feedPresentation('mp4').label).toBe('VIDEO CLIP');
+    expect(feedPresentation('mp4').live).toBe(false);
+  });
+
+  it('reserves live-stream labels for continuous feeds and resolved live embeds', () => {
+    expect(feedPresentation('hls').live).toBe(true);
+    expect(feedPresentation('mjpeg').live).toBe(true);
+    expect(feedPresentation('iframe', { resolvedEmbed: true }).label).toBe('YOUTUBE LIVE');
+  });
+
+  it('distinguishes a local snapshot from live video hosted at the source', () => {
+    expect(feedPresentation('jpg', { liveAtSource: true })).toEqual({
+      label: 'SNAPSHOT', status: 'LIVE VIDEO AT SOURCE', live: false,
+    });
   });
 });
