@@ -18,6 +18,7 @@ import type { CameraCardProps } from '@/components/CameraViewer';
 
 const OsirisMap = dynamic(() => import('@/components/OsirisMap'), { ssr: false });
 const CameraWall = dynamic(() => import('@/components/CameraWall'), { ssr: false });
+const DirectionsBar = dynamic(() => import('@/components/DirectionsBar'), { ssr: false });
 
 type Mode = 'incident' | 'route' | 'area';
 type CameraRecord = CameraCardProps['camera'] & SpatialCamera & { distanceKm?: number };
@@ -74,6 +75,7 @@ export default function CameraIntelligenceWorkspace() {
   const [radius, setRadius] = useState(15);
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][]>([]);
   const [routeDirection, setRouteDirection] = useState<'forward' | 'reverse'>('forward');
+  const [showDirections, setShowDirections] = useState(false);
   const [areas, setAreas] = useState<DrawnShape[]>([]);
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
   const [drawMode, setDrawMode] = useState<DrawMode | null>(null);
@@ -294,8 +296,17 @@ export default function CameraIntelligenceWorkspace() {
           </>}
 
           {mode === 'route' && <>
-            <div className="ci-action-row"><button className="ci-primary-button" onClick={() => { setDrawMode('line'); setDrawProgress(null); setNotice('Trace the route on the map. Finish when you reach the destination.'); }}><Route size={16} /> Draw route on map</button>
+            <div className="ci-action-row"><button className="ci-primary-button" onClick={() => setShowDirections(true)}><Route size={16} /> Plan road route</button>
+              <button className="ci-secondary-button" onClick={() => { setDrawMode('line'); setDrawProgress(null); setShowDirections(false); setNotice('Trace the route on the map. Finish when you reach the destination.'); }}><Crosshair size={15} /> Draw path</button>
               <button className="ci-icon-button" onClick={() => setRouteCoordinates([])} title="Clear route"><Trash2 size={16} /></button></div>
+            {showDirections && <div className="ci-directions-wrap"><DirectionsBar center={mapCenter} onRoute={route => {
+              if (!route) return;
+              setRouteCoordinates(route.geometry.coordinates);
+              setRouteDirection('forward');
+              setShowDirections(false);
+              setMode('route');
+              setNotice('Road route loaded from ' + route.provider + '. Cameras are ordered along the selected journey.');
+            }} onLocate={(lat, lng, zoom) => setFlyToLocation({ lat, lng, zoom, ts: Date.now() })} onClose={() => setShowDirections(false)} /></div>}
             {drawMode === 'line' && <div className="ci-draw-controls"><span>{drawProgress?.vertices || 0} points · {(drawProgress?.lengthKm || 0).toFixed(1)} km</span><button onClick={() => setDrawCommand({ action: 'undo', seq: ++drawSeq.current })}>Undo</button><button disabled={!drawProgress?.closable} onClick={() => setDrawCommand({ action: 'finish', seq: ++drawSeq.current })}>Finish</button><button onClick={() => setDrawCommand({ action: 'cancel', seq: ++drawSeq.current })}>Cancel</button></div>}
             {routeResult ? <>
               <div className="ci-location-card"><div><span className="ci-eyebrow">ROUTE PATH</span><strong>{routeResult.routeLengthKm.toFixed(1)} km</strong><small>{routeResult.cameras.length} cameras within 3 km of path</small></div><button className="ci-icon-button" onClick={reverseRoute} aria-label="Reverse travel direction"><ArrowDownUp size={17} /></button></div>
