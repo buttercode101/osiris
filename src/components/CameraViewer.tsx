@@ -129,6 +129,7 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
   const streamUrl: string | undefined = resolvedEmbed || camera?.stream_url;
   const view = offPlatformView({ hostedOffPlatform, resolving, resolvedEmbed, offline });
   const externalOnly = view !== 'inline';
+  const presentation = feedPresentation(streamType, { resolvedEmbed: Boolean(resolvedEmbed), liveAtSource: Boolean(watchLiveUrl) });
 
   useEffect(() => {
     if (!camera) return;
@@ -303,7 +304,7 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
                       <RefreshCw className="w-3 h-3 text-[var(--text-secondary)] hover:text-[var(--gold-primary)]" />
                     </button>
                   )}
-                  {camera.lat && camera.lng && (
+                  {Number.isFinite(camera.lat) && Number.isFinite(camera.lng) && (
                     <button onClick={() => onLocate?.(camera.lat, camera.lng)} className="p-1.5 rounded-sm bg-white/5 border border-white/10 hover:bg-[var(--gold-primary)]/20 hover:border-[var(--gold-primary)] transition-all" title="Fly to location">
                       <MapPin className="w-3 h-3 text-[var(--text-secondary)] hover:text-[var(--gold-primary)]" />
                     </button>
