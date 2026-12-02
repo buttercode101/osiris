@@ -104,7 +104,7 @@
 .ci-map-attribution{position:absolute;z-index:80;right:74px;bottom:9px;color:rgba(245,244,235,.62);font:8px 'IBM Plex Mono',monospace;letter-spacing:.03em;text-shadow:0 1px 3px #000;pointer-events:none}
 .ci-spin{animation:ci-spin 1s linear infinite}
 @keyframes ci-spin{to{transform:rotate(360deg)}}
-@media(max-width:760px){
+@media(max-width:840px){
   .ci-topbar{height:56px;padding:0 12px}
   .ci-brand{min-width:0;gap:8px}.ci-brand-mark{width:29px;height:29px;font-size:16px}.ci-brand strong{font-size:11px}.ci-brand small{font-size:8px}
   .ci-top-status{font-size:8px;gap:6px}.ci-status-divider{margin:0 1px}

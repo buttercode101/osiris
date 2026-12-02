@@ -1854,6 +1854,8 @@ export default function Dashboard() {
       </motion.div>
 
 
+      <a href="/camera-intel" className="fixed top-16 right-3 z-[210] lg:hidden pointer-events-auto inline-flex items-center gap-2 border border-[#D4AF37]/45 bg-[#111715]/95 px-3 py-2 text-[9px] font-mono tracking-[0.14em] text-[#E8D49A] shadow-lg backdrop-blur-md">CAMERA INTELLIGENCE ↗</a>
+
       {/* ── TOP-RIGHT STATUS (desktop) ── */}
       <motion.div data-hud initial={{ opacity: 0 }} animate={{ opacity: revealed ? 1 : 0 }} transition={hudIn(0.35)} className="status-bar-desktop absolute top-4 right-6 z-[200] pointer-events-none flex items-center gap-3 text-[10px] font-mono tracking-widest text-[var(--text-muted)]">
 
