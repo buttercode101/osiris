@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { previewMedia, refreshInterval, VIDEO_KINDS, type PreviewKind } from './camera-preview';
+import { previewLabel, previewMedia, refreshInterval, VIDEO_KINDS, type PreviewKind } from './camera-preview';
 
 describe('previewMedia', () => {
   it('treats a missing stream_type as a snapshot, like the full viewer', () => {
@@ -69,5 +69,18 @@ describe('VIDEO_KINDS', () => {
   it('is exactly the kinds that need a video element', () => {
     const kinds: PreviewKind[] = ['jpg', 'mjpeg', 'mp4', 'hls'];
     expect(kinds.filter(k => VIDEO_KINDS.has(k))).toEqual(['mp4', 'hls']);
+  });
+});
+
+
+describe('previewLabel', () => {
+  it('does not call still images or short clips live streams', () => {
+    expect(previewLabel('jpg')).toBe('SNAPSHOT');
+    expect(previewLabel('mp4')).toBe('VIDEO CLIP');
+  });
+
+  it('labels continuous feeds as live streams', () => {
+    expect(previewLabel('hls')).toBe('LIVE STREAM');
+    expect(previewLabel('mjpeg')).toBe('LIVE STREAM');
   });
 });
