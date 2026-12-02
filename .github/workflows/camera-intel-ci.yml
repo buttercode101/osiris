@@ -1,0 +1,43 @@
+name: OSIRIS camera workspace CI
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - "src/app/camera-intel/**"
+      - "src/lib/camera-*.ts"
+      - "src/components/OsirisMap.tsx"
+      - "src/app/globals.css"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/camera-intel-ci.yml"
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: camera-workspace-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Run complete test suite
+        run: NODE_ENV=test npx vitest run
+      - name: Build production application
+        run: npm run build
