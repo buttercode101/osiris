@@ -1110,7 +1110,7 @@ export async function GET(request: Request) {
     if (hasLocation && (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)) {
       return NextResponse.json({ cameras: [], total: 0, error: 'lat/lng must be valid WGS84 coordinates' }, { status: 400 });
     }
-    if (hasLocation && (!Number.isFinite(radius) || radius < 0 || radius > 2000)) {
+    if (hasLocation && (radiusValue !== null && !radiusValue.trim() || !Number.isFinite(radius) || radius < 0 || radius > 2000)) {
       return NextResponse.json({ cameras: [], total: 0, error: 'radius must be between 0 and 2000 km' }, { status: 400 });
     }
 
