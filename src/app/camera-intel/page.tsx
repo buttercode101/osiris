@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { camerasInArea, imageFreshness, isSimpleRing, nearestCameras, routeCoverage, type SpatialCamera } from '@/lib/camera-spatial';
 import { formatArea, formatDistance, haversine } from '@/lib/geo';
-import { loadCameraCatalog, mergeCameraCatalog } from '@/lib/camera-catalog';
+import { loadCameraCatalog, mergeCameraCatalog, type CatalogCamera } from '@/lib/camera-catalog';
 import { toShape, queryRing, type DrawMode, type DrawProgress, type DrawResult, type DrawnShape } from '@/lib/draw';
 import type { CameraCardProps } from '@/components/CameraViewer';
 
