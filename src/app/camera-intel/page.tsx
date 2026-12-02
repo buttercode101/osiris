@@ -15,6 +15,7 @@ import { formatArea, formatDistance, haversine } from '@/lib/geo';
 import { loadCameraCatalog, mergeCameraCatalog, type CatalogCamera } from '@/lib/camera-catalog';
 import { toShape, queryRing, type DrawMode, type DrawProgress, type DrawResult, type DrawnShape } from '@/lib/draw';
 import type { CameraCardProps } from '@/components/CameraViewer';
+import { previewMedia } from '@/lib/camera-preview';
 
 const OsirisMap = dynamic(() => import('@/components/OsirisMap'), { ssr: false });
 const CameraWall = dynamic(() => import('@/components/CameraWall'), { ssr: false });
@@ -26,6 +27,36 @@ type Pin = { lat: number; lng: number; createdAt: number; cameraIds: string[] };
 type SavedRoute = { id: string; name: string; coordinates: [number, number][]; savedAt: number };
 type SavedArea = { id: string; name: string; shape: DrawnShape; savedAt: number };
 type Stored = { routes: SavedRoute[]; areas: SavedArea[] };
+const INCIDENT_STORE_KEY = 'osiris.camera-incidents.v1';
+const RECENT_WINDOW_MS = 120 * 60 * 1000;
+const PRESET_CORRIDORS = [
+  { id: 'n1-joburg-bloemfontein', label: 'N1 · Johannesburg → Bloemfontein', from: { lat: -26.2041, lng: 28.0473 }, to: { lat: -29.0852, lng: 26.1596 } },
+  { id: 'n3-joburg-durban', label: 'N3 · Johannesburg → Durban', from: { lat: -26.2041, lng: 28.0473 }, to: { lat: -29.8587, lng: 31.0218 } },
+  { id: 'n2-gqeberha-east-london', label: 'N2 · Gqeberha → East London', from: { lat: -33.9608, lng: 25.6022 }, to: { lat: -33.0153, lng: 27.9116 } },
+  { id: 'n4-pretoria-mbombela', label: 'N4 · Pretoria → Mbombela', from: { lat: -25.7479, lng: 28.2293 }, to: { lat: -25.4658, lng: 30.9853 } },
+  { id: 'n2-cape-town-george', label: 'N2 · Cape Town → George', from: { lat: -33.9249, lng: 18.4241 }, to: { lat: -33.9630, lng: 22.4617 } },
+];
+function observationType(camera: CameraRecord) {
+  const media = previewMedia(camera);
+  if (!media) return 'Type unknown';
+  if (media.kind === 'jpg') return 'Snapshot';
+  if (media.kind === 'mp4') return 'Video clip';
+  return 'Continuous stream';
+}
+function captureLabel(camera: CameraRecord) {
+  return typeof camera.imageTimestamp === 'number' && Number.isFinite(camera.imageTimestamp) ? 'Captured ' + new Date(camera.imageTimestamp).toLocaleString() : 'Capture time unknown';
+}
+function retrievalLabel(camera: CameraRecord) {
+  return typeof camera.imageFetchedAt === 'number' && Number.isFinite(camera.imageFetchedAt) ? 'Retrieved ' + new Date(camera.imageFetchedAt).toLocaleString() : 'Retrieval time unknown';
+}
+function parseMapLocation(raw: string): { lat: number; lng: number } | null {
+  const value = raw.trim(); if (!value) return null;
+  const patterns = [/@(-?\\d+(?:\\.\\d+)?),\\s*(-?\\d+(?:\\.\\d+)?)/, /!3d(-?\\d+(?:\\.\\d+)?)!4d(-?\\d+(?:\\.\\d+)?)/, /^\\s*(-?\\d+(?:\\.\\d+)?)[,\\s]+(-?\\d+(?:\\.\\d+)?)\\s*$/];
+  const candidates = [value];
+  try { const url = new URL(value); for (const key of ['q', 'query', 'll', 'center', 'destination']) { const v = url.searchParams.get(key); if (v) candidates.push(v); } } catch { /* Plain coordinate pair. */ }
+  for (const candidate of candidates) for (const pattern of patterns) { const match = candidate.match(pattern); if (match) { const lat = Number(match[1]), lng = Number(match[2]); if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng }; } }
+  return null;
+}
 
 const EMPTY_DATA = {
   cameras: [], commercial_flights: [], private_flights: [], private_jets: [], military_flights: [],
@@ -72,9 +103,14 @@ export default function CameraIntelligenceWorkspace() {
   const [mapCenter, setMapCenter] = useState({ lat: 0, lng: 0 });
   const [flyToLocation, setFlyToLocation] = useState<{ lat: number; lng: number; zoom?: number; ts: number } | null>(null);
   const [incident, setIncident] = useState<Pin | null>(null);
-  const [radius, setRadius] = useState(15);
+  const [recentIncidents, setRecentIncidents] = useState<Pin[]>([]);
+  const [locationInput, setLocationInput] = useState('');
+  const [radius, setRadius] = useState(8);
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][]>([]);
   const [routeDirection, setRouteDirection] = useState<'forward' | 'reverse'>('forward');
+  const [routePresetId, setRoutePresetId] = useState(PRESET_CORRIDORS[0].id);
+  const [loadingPreset, setLoadingPreset] = useState(false);
+  const [showAllRouteCameras, setShowAllRouteCameras] = useState(false);
   const [showDirections, setShowDirections] = useState(false);
   const [areas, setAreas] = useState<DrawnShape[]>([]);
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
@@ -100,10 +136,13 @@ export default function CameraIntelligenceWorkspace() {
   useEffect(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') as Stored;
-      setSaved({ routes: Array.isArray(parsed.routes) ? parsed.routes : [], areas: Array.isArray(parsed.areas) ? parsed.areas : [] });
+      setSaved({ routes: Array.isArray(parsed.routes) ? parsed.routes.slice(0, 3) : [], areas: Array.isArray(parsed.areas) ? parsed.areas.slice(0, 2) : [] });
+      const recent = JSON.parse(localStorage.getItem(INCIDENT_STORE_KEY) || '[]') as Pin[];
+      setRecentIncidents(Array.isArray(recent) ? recent.filter(pin => Number.isFinite(pin.createdAt) && Date.now() - pin.createdAt <= RECENT_WINDOW_MS).slice(0, 20) : []);
     } catch { /* Invalid device data is ignored. */ }
   }, []);
   useEffect(() => { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch { setNotice('Device storage is full. Remove an older saved item.'); } }, [saved]);
+  useEffect(() => { try { localStorage.setItem(INCIDENT_STORE_KEY, JSON.stringify(recentIncidents.filter(pin => Date.now() - pin.createdAt <= RECENT_WINDOW_MS).slice(0, 20))); } catch { /* Recent history is optional. */ } }, [recentIncidents]);
   useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(''), 5000); return () => clearTimeout(timer); }, [notice]);
 
   useEffect(() => {
@@ -113,7 +152,9 @@ export default function CameraIntelligenceWorkspace() {
     if (sharedMode === 'incident') {
       const lat = Number(params.get('lat')), lng = Number(params.get('lng')), at = Number(params.get('at'));
       if (Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180) {
-        setIncident({ lat, lng, createdAt: Number.isFinite(at) ? at : Date.now(), cameraIds: (params.get('cams') || '').split(',').filter(Boolean) });
+        const restored = { lat, lng, createdAt: Number.isFinite(at) ? at : Date.now(), cameraIds: (params.get('cams') || '').split(',').filter(Boolean) };
+        setIncident(restored);
+        setRecentIncidents(previous => [restored, ...previous.filter(pin => pin.createdAt !== restored.createdAt || pin.lat !== lat || pin.lng !== lng)].filter(pin => Date.now() - pin.createdAt <= RECENT_WINDOW_MS).slice(0, 20));
         setFlyToLocation({ lat, lng, zoom: 11, ts: Date.now() });
       }
     }
@@ -127,7 +168,9 @@ export default function CameraIntelligenceWorkspace() {
     }
   }, []);
 
-  const nearest = useMemo(() => incident ? nearestCameras(cameras, [incident.lng, incident.lat], radius, 40) : [], [cameras, incident, radius]);
+  const nearestAll = useMemo(() => incident ? nearestCameras(cameras, [incident.lng, incident.lat]) : [], [cameras, incident]);
+  const nearest = useMemo(() => nearestAll.filter(item => item.distanceKm <= radius).slice(0, 40), [nearestAll, radius]);
+  const incidentOutside = useMemo(() => nearestAll.filter(item => item.distanceKm > radius).slice(0, 4), [nearestAll, radius]);
   const incidentRows = useMemo(() => {
     if (!incident) return [];
     if (!incident.cameraIds.length) return nearest.map(item => ({ ...item.camera, distanceKm: item.distanceKm }));
@@ -140,10 +183,12 @@ export default function CameraIntelligenceWorkspace() {
   const selectedArea = areas.find(shape => shape.id === selectedAreaId) || areas[0] || null;
   const areaResult = useMemo(() => {
     const ring = selectedArea && areaRing(selectedArea);
-    return ring ? camerasInArea(cameras, ring, 5) : { inside: [] as CameraRecord[], nearOutside: [] as { camera: CameraRecord; distanceKm: number }[] };
+    return ring ? camerasInArea(cameras, ring, 5) : { inside: [] as CameraRecord[], nearOutside: [] as { camera: CameraRecord; distanceKm: number }[], nearestOutside: [] as { camera: CameraRecord; distanceKm: number }[] };
   }, [cameras, selectedArea]);
-  const routeRows = routeResult?.cameras.map(item => ({ ...item.camera, distanceKm: item.offsetFromRouteKm })) || [];
-  const areaRows = [...areaResult.inside, ...areaResult.nearOutside.map(item => ({ ...item.camera, distanceKm: item.distanceKm }))];
+  const routeRows = routeResult?.cameras.map(item => ({ ...item.camera, distanceKm: item.offsetFromRouteKm, distanceAlongRouteKm: item.distanceAlongRouteKm })) || [];
+  const areaOutside = areaResult.nearOutside.length ? areaResult.nearOutside : areaResult.nearestOutside;
+  const areaRows = [...areaResult.inside, ...areaOutside.map(item => ({ ...item.camera, distanceKm: item.distanceKm }))];
+  const visibleRouteRows = showAllRouteCameras ? routeRows : routeRows.slice(0, 40);
   const currentRows = mode === 'incident' ? incidentRows : mode === 'route' ? routeRows : areaRows;
   const pickedCameras = currentRows.slice(0, 8).map(camera => ({ id: String(camera.id), lat: camera.lat, lng: camera.lng }));
   const drawnPolygons = areas.map(shape => ({ id: shape.id, name: shape.name, geojson: shape.geojson, color: shape.color }));
@@ -167,7 +212,9 @@ export default function CameraIntelligenceWorkspace() {
   }, []);
   const setIncidentAt = useCallback((lat: number, lng: number) => {
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
-    setIncident({ lat, lng, createdAt: Date.now(), cameraIds: [] });
+    const pin = { lat, lng, createdAt: Date.now(), cameraIds: [] as string[] };
+    setIncident(pin);
+    setRecentIncidents(previous => [pin, ...previous.filter(item => Date.now() - item.createdAt <= RECENT_WINDOW_MS)].slice(0, 20));
     setFlyToLocation({ lat, lng, zoom: 11, ts: Date.now() });
     setMode('incident');
     setNotice('Location set. Nearby camera images are context, not incident verification.');
