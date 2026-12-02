@@ -33,6 +33,25 @@ describe('CCTV partial responses', () => {
     expect(body.pendingRegions).toEqual([]);
   });
 
+  it('filters a proximity request to the requested radius and returns measured distances', async () => {
+    vi.mocked(stealthFetch).mockResolvedValue(Response.json([
+      { id: 'JamCams_near', lat: 51.5, lon: -0.1, commonName: 'Near London' },
+      { id: 'JamCams_far', lat: 53.8, lon: -1.55, commonName: 'Far away' },
+    ]));
+    const response = await GET(new Request('http://localhost/api/cctv?region=uk&lat=51.5&lng=-0.1&radius=5'));
+    const body = await response.json();
+    expect(body.cameras.map((camera: { id: string }) => camera.id)).toEqual(['tfl-JamCams_near']);
+    expect(body.cameras[0].distanceKm).toBeCloseTo(0, 4);
+    expect(body.total).toBe(1);
+  });
+
+  it('rejects incomplete or invalid proximity coordinates', async () => {
+    const incomplete = await GET(new Request('http://localhost/api/cctv?lat=51.5'));
+    const invalid = await GET(new Request('http://localhost/api/cctv?lat=91&lng=0'));
+    expect(incomplete.status).toBe(400);
+    expect(invalid.status).toBe(400);
+  });
+
   it('marks slow regions as pending instead of silently treating them as complete', async () => {
     vi.mocked(stealthFetch).mockReturnValue(new Promise(() => {}));
     const pending = GET(new Request('http://localhost/api/cctv?region=uk'));
