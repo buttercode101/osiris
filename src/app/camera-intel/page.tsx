@@ -16,6 +16,7 @@ import { loadCameraCatalog, mergeCameraCatalog, type CatalogCamera } from '@/lib
 import { toShape, queryRing, type DrawMode, type DrawProgress, type DrawResult, type DrawnShape } from '@/lib/draw';
 import type { CameraCardProps } from '@/components/CameraViewer';
 import { previewMedia } from '@/lib/camera-preview';
+import { parseMapLocation } from '@/lib/camera-location';
 
 const OsirisMap = dynamic(() => import('@/components/OsirisMap'), { ssr: false });
 const CameraWall = dynamic(() => import('@/components/CameraWall'), { ssr: false });
@@ -29,8 +30,8 @@ type SavedArea = { id: string; name: string; shape: DrawnShape; savedAt: number;
 type Stored = { routes: SavedRoute[]; areas: SavedArea[] };
 const INCIDENT_STORE_KEY = 'osiris.camera-incidents.v1';
 const RECENT_WINDOW_MS = 120 * 60 * 1000;
-const MAX_SAVED_ROUTES = 50;
-const MAX_SAVED_AREAS = 20;
+const MAX_SAVED_ROUTES = 3;
+const MAX_SAVED_AREAS = 2;
 const PRESET_CORRIDORS = [
   { id: 'n1-joburg-bloemfontein', label: 'N1 · Johannesburg → Bloemfontein', from: { lat: -26.2041, lng: 28.0473 }, to: { lat: -29.0852, lng: 26.1596 } },
   { id: 'n3-joburg-durban', label: 'N3 · Johannesburg → Durban', from: { lat: -26.2041, lng: 28.0473 }, to: { lat: -29.8587, lng: 31.0218 } },
@@ -51,31 +52,6 @@ function captureLabel(camera: CameraRecord) {
 function retrievalLabel(camera: CameraRecord) {
   return typeof camera.imageFetchedAt === 'number' && Number.isFinite(camera.imageFetchedAt) ? 'Retrieved ' + new Date(camera.imageFetchedAt).toLocaleString() : 'Retrieval time unknown';
 }
-function parseMapLocation(raw: string): { lat: number; lng: number } | null {
-  const value = raw.trim();
-  if (!value) return null;
-  const patterns = [
-    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
-    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
-    /^\s*(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)\s*$/,
-  ];
-  const candidates = [value];
-  try {
-    const url = new URL(value);
-    for (const key of ['q', 'query', 'll', 'center', 'destination']) {
-      const candidate = url.searchParams.get(key);
-      if (candidate) candidates.push(candidate);
-    }
-  } catch { /* Plain coordinates are supported too. */ }
-  for (const candidate of candidates) for (const pattern of patterns) {
-    const match = candidate.match(pattern);
-    if (!match) continue;
-    const lat = Number(match[1]), lng = Number(match[2]);
-    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
-  }
-  return null;
-}
-
 const EMPTY_DATA = {
   cameras: [], commercial_flights: [], private_flights: [], private_jets: [], military_flights: [],
   earthquakes: [], satellites: [], gdelt: [], gdelt_events: [], cf_outages: [], cf_attacks: [],
