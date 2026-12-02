@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity, ArrowDownUp, ArrowRight, Bookmark, Camera, Check, ChevronDown,
   CircleDot, Crosshair, Focus, Layers3, LocateFixed, MapPin, Maximize2,
-  Minus, Pentagon, RefreshCw, Route, Share2, ShieldAlert, Trash2, X,
+  Minus, Moon, Pentagon, RefreshCw, Route, Share2, ShieldAlert, Sun, Trash2, X,
 } from 'lucide-react';
 import { camerasInArea, imageFreshness, isSimpleRing, nearestCameras, routeCoverage, type SpatialCamera } from '@/lib/camera-spatial';
 import { formatArea, formatDistance, haversine } from '@/lib/geo';
@@ -120,6 +120,22 @@ export default function CameraIntelligenceWorkspace() {
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [mapLayerVisible, setMapLayerVisible] = useState(true);
+  const [uiTheme, setUiTheme] = useState<'dark' | 'light'>('dark');
+  const [themeLoaded, setThemeLoaded] = useState(false);
+
+  useEffect(() => {
+    try {
+      const storedTheme = localStorage.getItem('osiris.camera-intel.theme.v1');
+      if (storedTheme === 'light' || storedTheme === 'dark') setUiTheme(storedTheme);
+    } catch { /* Theme preference is optional. */ }
+    setThemeLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!themeLoaded) return;
+    document.body.classList.toggle('theme-light', uiTheme === 'light');
+    try { localStorage.setItem('osiris.camera-intel.theme.v1', uiTheme); } catch { /* Keep the current session usable. */ }
+    return () => { document.body.classList.remove('theme-light'); };
+  }, [uiTheme, themeLoaded]);
 
   useEffect(() => loadCameraCatalog(batch => {
     setCameras(previous => mergeCameraCatalog(previous as CatalogCamera[], batch) as CameraRecord[]);
@@ -331,7 +347,7 @@ export default function CameraIntelligenceWorkspace() {
     area: { number: '03', title: 'Area view', description: 'Define a boundary and inspect cameras inside and nearby.' },
   }[mode];
 
-  return <main className="ci-shell">
+  return <main className="ci-shell" data-theme={uiTheme}>
     <div className="ci-map"><OsirisMap
       data={{ ...EMPTY_DATA, cameras: mapLayerVisible ? cameras : [] }} activeLayers={ACTIVE_LAYERS}
       projection="mercator" mapStyle="dark" theme="core" drawMode={drawMode} drawCommand={drawCommand}
@@ -350,7 +366,12 @@ export default function CameraIntelligenceWorkspace() {
         <span>{catalogueState === 'loading' ? 'Loading camera catalogue' : catalogueState === 'error' ? 'Source unavailable' : cameras.length.toLocaleString() + ' cameras indexed'}</span>
         <span className="ci-status-divider" /><span>{mapReady ? 'Map ready' : 'Initialising map'}</span>
       </div>
-      <a className="ci-back-link" href="/">OSIRIS platform <ArrowRight size={14} /></a>
+      <div className="ci-top-actions">
+        <button className="ci-theme-toggle" type="button" onClick={() => setUiTheme(value => value === 'dark' ? 'light' : 'dark')} aria-label={uiTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={uiTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+          {uiTheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}<span>{uiTheme === 'dark' ? 'Light' : 'Dark'}</span>
+        </button>
+        <a className="ci-back-link" href="/">OSIRIS platform <ArrowRight size={14} /></a>
+      </div>
     </header>
 
     <section className={'ci-workspace ' + (mobilePanelOpen ? 'panel-open' : 'panel-collapsed')}>
