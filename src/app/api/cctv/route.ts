@@ -1152,7 +1152,7 @@ export async function GET(request: Request) {
       regionsToFetch = Object.keys(REGION_FETCHERS);
     }
 
-    if (regionsToFetch.length === ALL_REGIONS().length) {
+    if (!hasLocation && regionsToFetch.length === ALL_REGIONS().length) {
       const ready = getPayload();
       if (ready) {
         void persistCatalogue();
@@ -1188,7 +1188,7 @@ export async function GET(request: Request) {
     /* Cache what was just assembled, so the next caller is served the
        prebuilt bytes instead of paying to build them again — and so the
        catalogue reaches disk even when no payload existed to begin with. */
-    if (regionsToFetch.length === ALL_REGIONS().length) {
+    if (!hasLocation && regionsToFetch.length === ALL_REGIONS().length) {
       const built = rebuildPayload();
       if (built) {
         void persistCatalogue();
