@@ -85,7 +85,7 @@ describe('route projection and coverage', () => {
     expect(coverage.routeLengthKm).toBeGreaterThan(200);
     expect(coverage.camerasPer100Km).toBeGreaterThan(0);
     expect(coverage.largestCameraGapKm).toBeGreaterThan(50);
-    expect(coverage.recentCoveragePercent).toBeNull();
+    expect(coverage.recentCameraPercent).toBeNull();
   });
 
   it('does not count cameras outside the route corridor', () => {
