@@ -51,6 +51,7 @@
 .ci-section-title strong{font-size:12px;font-weight:600;color:#e9e7df}
 .ci-section-title>span{font:9px 'IBM Plex Mono',monospace;color:#999b93}
 .ci-section-title button{display:flex;align-items:center;gap:6px;background:transparent;color:#d4bd8a;font-size:10px;padding:5px}
+.ci-section-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}.ci-section-actions>span{font:9px 'IBM Plex Mono',monospace;color:#999b93;white-space:nowrap}.ci-section-actions button{white-space:nowrap}
 .ci-section-title button:disabled{opacity:.45;cursor:wait}
 .ci-camera-list{display:flex;flex-direction:column;border-top:1px solid rgba(255,255,255,.08)}
 .ci-camera-row{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:11px 3px;border-bottom:1px solid rgba(255,255,255,.07);background:transparent;color:#ecebe7;transition:background .16s}
