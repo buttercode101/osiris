@@ -194,8 +194,7 @@ export function camerasInArea<T extends SpatialCamera>(
     ? [...ring]
     : [...ring, ring[0]];
   const boundarySegments = closedRing.slice(1).map((point, i) => [closedRing[i], point] as const);
-  for (const camera of cameras) {
-    if (!validCameraCoordinate(camera)) continue;
+  for (const camera of uniqueValidCameras(cameras)) {
     const point: LngLat = [camera.lng, camera.lat];
     if (pointInCameraArea(point, ring)) {
       inside.push(camera);
