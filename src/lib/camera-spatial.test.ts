@@ -43,6 +43,11 @@ describe('nearest cameras', () => {
     const found = nearestCameras([cam('b', 0, -1), cam('a', 0, 1)], [0, 0]);
     expect(found.map(x => x.camera.id)).toEqual(['a', 'b']);
   });
+
+  it('counts a repeated camera identity only once', () => {
+    const found = nearestCameras([cam('same', 0, 0.1), cam('same', 0, 0.2)], [0, 0]);
+    expect(found).toHaveLength(1);
+  });
 });
 
 describe('area selection', () => {
