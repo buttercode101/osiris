@@ -1108,10 +1108,13 @@ export async function GET(request: Request) {
     const hasLng = searchParams.has('lng');
     if (hasLat !== hasLng) return NextResponse.json({ cameras: [], total: 0, error: 'lat and lng must be supplied together' }, { status: 400 });
     const hasLocation = hasLat && hasLng;
-    const lat = hasLocation ? Number(searchParams.get('lat')) : 0;
-    const lng = hasLocation ? Number(searchParams.get('lng')) : 0;
-    const radius = searchParams.has('radius') ? Number(searchParams.get('radius')) : 10;
-    if (hasLocation && (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)) {
+    const latValue = searchParams.get('lat');
+    const lat = hasLocation ? Number(latValue) : 0;
+    const lngValue = searchParams.get('lng');
+    const lng = hasLocation ? Number(lngValue) : 0;
+    const radiusValue = searchParams.get('radius');
+    const radius = radiusValue === null ? 10 : Number(radiusValue);
+    if (hasLocation && (!latValue?.trim() || !lngValue?.trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)) {
       return NextResponse.json({ cameras: [], total: 0, error: 'lat/lng must be valid WGS84 coordinates' }, { status: 400 });
     }
     if (hasLocation && (radiusValue !== null && !radiusValue.trim() || !Number.isFinite(radius) || radius < 0 || radius > 2000)) {
