@@ -848,7 +848,7 @@ async function collectRegions(regions: string[]): Promise<{ cameras: Record<stri
 }
 
 // Determine which regions to fetch based on viewport bounds
-function getRegionsForBounds(lat: number, lng: number, radius: number): string[] {
+function getRegionsForBounds(lat: number, lng: number, radius: number, fallback = true): string[] {
   const regions: string[] = [];
   // UK
   if (lat > 49 && lat < 61 && lng > -8 && lng < 2) regions.push('uk');
@@ -1042,15 +1042,19 @@ function getRegionsForBounds(lat: number, lng: number, radius: number): string[]
   if (lat > 11 && lat < 52 && lng > -124 && lng < -59) regions.push('public-webcams-americas');
   if (lat > -35 && lat < 62 && lng > 30 && lng < 152) regions.push('public-webcams-rest');
 
-  return regions.length > 0 ? regions : ['uk', 'us-east']; // Default fallback
+  return regions.length > 0 ? regions : fallback ? ['uk', 'us-east'] : []; // Default fallback
 }
 
 /** Include source regions touched by the radius, not just the region under its centre. */
 function getRegionsForRadius(lat: number, lng: number, radiusKm: number): string[] {
-  const regions = new Set(getRegionsForBounds(lat, lng, radiusKm));
-  for (let bearing = 0; bearing < 360; bearing += 45) {
-    const [edgeLng, edgeLat] = destination([lng, lat], bearing, radiusKm);
-    for (const region of getRegionsForBounds(edgeLat, edgeLng, radiusKm)) regions.add(region);
+  const regions = new Set(getRegionsForBounds(lat, lng, radiusKm, false));
+  // Sample three rings so a compact source region inside a larger radius is
+  // not missed merely because it does not intersect the outer circumference.
+  for (const fraction of [0.25, 0.5, 1]) {
+    for (let bearing = 0; bearing < 360; bearing += 22.5) {
+      const [edgeLng, edgeLat] = destination([lng, lat], bearing, radiusKm * fraction);
+      for (const region of getRegionsForBounds(edgeLat, edgeLng, radiusKm, false)) regions.add(region);
+    }
   }
   return [...regions];
 }
