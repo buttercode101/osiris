@@ -49,7 +49,6 @@ export interface RouteCoverage<T extends SpatialCamera = SpatialCamera> {
   recentCameraPercent: number | null;
 }
 
-const EARTH_RADIUS_KM = 6371;
 const MINUTE = 60_000;
 
 export function validCameraCoordinate(camera: Pick<SpatialCamera, 'lat' | 'lng'> | null | undefined): boolean {
