@@ -90,7 +90,7 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
 function CameraRow({ camera, index, distance, onOpen }: { camera: CameraRecord; index: number; distance: string; onOpen: (camera: CameraRecord) => void }) {
   return <button type="button" className="ci-camera-row" onClick={() => onOpen(camera)}>
     <span className="ci-camera-index">{String(index + 1).padStart(2, '0')}</span>
-    <span className="ci-camera-main"><strong>{camera.name || 'Unnamed public camera'}</strong><small>{[camera.city, camera.country, camera.source].filter(Boolean).join(' · ') || 'Public camera source'}</small></span>
+    <span className="ci-camera-main"><strong>{camera.name || 'Unnamed public camera'}</strong><small>{[camera.city, camera.country, camera.source, observationType(camera)].filter(Boolean).join(' · ')}</small><small>{captureLabel(camera)} · {retrievalLabel(camera)}</small></span>
     <span className="ci-camera-meta"><b>{distance}</b><small>{freshness(camera)}</small></span><ArrowRight size={15} />
   </button>;
 }
@@ -259,6 +259,28 @@ export default function CameraIntelligenceWorkspace() {
   const reverseRoute = () => {
     setRouteCoordinates(previous => [...previous].reverse());
     setRouteDirection(previous => previous === 'forward' ? 'reverse' : 'forward');
+    setShowAllRouteCameras(false);
+  };
+
+  const loadPresetCorridor = async () => {
+    const preset = PRESET_CORRIDORS.find(item => item.id === routePresetId);
+    if (!preset) return;
+    setLoadingPreset(true);
+    try {
+      const query = new URLSearchParams({ from: preset.from.lat + ',' + preset.from.lng, to: preset.to.lat + ',' + preset.to.lng, mode: 'auto' });
+      const response = await fetch('/api/directions?' + query.toString(), { cache: 'no-store' });
+      const body = await response.json();
+      const route = body.routes?.[0] || body;
+      const coordinates = route?.geometry?.coordinates;
+      if (!response.ok || !Array.isArray(coordinates) || coordinates.length < 2 || coordinates.some((point: unknown) => !Array.isArray(point) || point.length < 2 || !Number.isFinite(point[0]) || !Number.isFinite(point[1]) || Math.abs(point[0]) > 180 || Math.abs(point[1]) > 90)) throw new Error(body.error || 'The routing service did not return a usable road path.');
+      setRouteCoordinates(coordinates as [number, number][]);
+      setRouteDirection('forward');
+      setShowAllRouteCameras(false);
+      setShowDirections(false);
+      setMode('route');
+      setNotice(preset.label + ' loaded using the road-routing service.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not load this corridor. Try the route planner.'); }
+    finally { setLoadingPreset(false); }
   };
 
   const saveCurrent = () => {
@@ -342,21 +364,24 @@ export default function CameraIntelligenceWorkspace() {
                 if (!navigator.geolocation) { setNotice('Location is not supported by this browser.'); return; }
                 navigator.geolocation.getCurrentPosition(position => setIncidentAt(position.coords.latitude, position.coords.longitude), () => setNotice('Location permission was not granted.'), { enableHighAccuracy: true, timeout: 10000 });
               }}><LocateFixed size={17} /></button></div>
+            <div className="ci-paste-location"><input value={locationInput} onChange={event => setLocationInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { const point = parseMapLocation(locationInput); if (point) { setIncidentAt(point.lat, point.lng); setLocationInput(''); } else setNotice('Paste coordinates or a full Google Maps URL containing coordinates.'); } }} placeholder="Paste coordinates or Google Maps link" aria-label="Paste a map location" /><button onClick={() => { const point = parseMapLocation(locationInput); if (!point) { setNotice('Paste coordinates or a full Google Maps URL containing coordinates.'); return; } setIncidentAt(point.lat, point.lng); setLocationInput(''); }}>Use location</button></div>
             <p className="ci-hint">Long-press the map on mobile or right-click twice on desktop to drop a pin.</p>
+            {recentIncidents.length > 0 && <div className="ci-recent-list"><span className="ci-eyebrow">RECENT PINS · LAST 2 HOURS</span>{recentIncidents.slice(0, 5).map((pin, index) => <button key={pin.createdAt + ':' + index} onClick={() => { setIncident(pin); setMode('incident'); setFlyToLocation({ lat: pin.lat, lng: pin.lng, zoom: 11, ts: Date.now() }); }}><span>{pin.lat.toFixed(3)}, {pin.lng.toFixed(3)}</span><small>{new Date(pin.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></button>)}</div>}
             {incident ? <>
               <div className="ci-location-card"><div><span className="ci-eyebrow">SELECTED LOCATION</span><strong>{incident.lat.toFixed(5)}, {incident.lng.toFixed(5)}</strong><small>Created {new Date(incident.createdAt).toLocaleString()}</small></div><button className="ci-icon-button" onClick={() => setIncident(null)} aria-label="Clear incident"><X size={16} /></button></div>
-              <div className="ci-radius-control"><label htmlFor="ci-radius">Search radius</label><select id="ci-radius" value={radius} onChange={event => { setRadius(Number(event.target.value)); setIncident(previous => previous ? { ...previous, cameraIds: [] } : previous); }}><option value={5}>5 km</option><option value={15}>15 km</option><option value={30}>30 km</option><option value={50}>50 km</option></select></div>
+              <div className="ci-radius-control"><label htmlFor="ci-radius">Search radius</label><select id="ci-radius" value={radius} onChange={event => { setRadius(Number(event.target.value)); setIncident(previous => previous ? { ...previous, cameraIds: [] } : previous); }}><option value={5}>5 km</option><option value={8}>8 km</option><option value={15}>15 km</option><option value={30}>30 km</option><option value={50}>50 km</option></select></div>
               <div className="ci-stat-grid"><Stat label="NEARBY CAMERAS" value={String(incidentRows.length)} note="Nearest first" /><Stat label="IMAGE AGE" value="Unknown" note="Source capture time not supplied" /></div>
               <div className="ci-section-title"><strong>Nearby observations</strong><div className="ci-section-actions">
                 {incidentRows.length > 1 && <button onClick={() => openWall(incidentRows)}><Layers3 size={13} /> Open camera wall</button>}
                 <button onClick={refreshIncident} disabled={refreshing}><RefreshCw size={13} className={refreshing ? 'ci-spin' : ''} /> Refresh</button>
               </div></div>
               {incidentRows.length ? <div className="ci-camera-list">{incidentRows.map((camera, index) => <CameraRow key={camera.id} camera={camera} index={index} onOpen={openCamera} distance={formatDistance(camera.distanceKm || 0)} />)}</div>
-                : <div className="ci-empty"><Camera size={21} /><strong>{incident.cameraIds.length ? 'Restoring shared camera snapshot' : 'No public cameras found nearby'}</strong><span>{incident.cameraIds.length ? 'Waiting for the source catalogue to load those exact cameras.' : 'Try a wider radius or inspect another location. No coverage is not evidence that an area is clear.'}</span></div>}
+                : <div className="ci-empty"><Camera size={21} /><strong>{incident.cameraIds.length ? 'Restoring shared camera snapshot' : 'No public cameras within ' + radius + ' km'}</strong><span>{incident.cameraIds.length ? 'Waiting for the source catalogue to load those exact cameras.' : 'The indexed public camera catalogue has no observations inside this radius. This is a coverage gap, not evidence that the area is clear.'}</span></div>{!incident.cameraIds.length && incidentOutside.length > 0 && <><div className="ci-section-title"><strong>Nearest outside the radius</strong><span>Outside selected search area</span></div><div className="ci-camera-list">{incidentOutside.map((item, index) => <CameraRow key={item.camera.id} camera={item.camera} index={index} onOpen={openCamera} distance={formatDistance(item.distanceKm)} />)}</div></>}}
             </> : <div className="ci-empty ci-empty-start"><MapPin size={23} /><strong>Choose a location to begin</strong><span>Set a pin at the map centre, use your location, or long-press the map.</span></div>}
           </>}
 
           {mode === 'route' && <>
+            <div className="ci-corridor-picker"><select aria-label="Major South African corridor" value={routePresetId} onChange={event => setRoutePresetId(event.target.value)}>{PRESET_CORRIDORS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select><button className="ci-secondary-button" onClick={loadPresetCorridor} disabled={loadingPreset}>{loadingPreset ? <RefreshCw size={14} className="ci-spin" /> : <Route size={14} />}{loadingPreset ? 'Loading road' : 'Load corridor'}</button></div>
             <div className="ci-action-row"><button className="ci-primary-button" onClick={() => setShowDirections(true)}><Route size={16} /> Plan road route</button>
               <button className="ci-secondary-button" onClick={() => { setDrawMode('line'); setDrawProgress(null); setShowDirections(false); setNotice('Trace the route on the map. Finish when you reach the destination.'); }}><Crosshair size={15} /> Draw path</button>
               <button className="ci-icon-button" onClick={() => setRouteCoordinates([])} title="Clear route"><Trash2 size={16} /></button></div>
@@ -374,7 +399,7 @@ export default function CameraIntelligenceWorkspace() {
               <div className="ci-stat-grid"><Stat label="CAMERAS / 100 KM" value={routeResult.camerasPer100Km.toFixed(1)} /><Stat label="LARGEST CAMERA GAP" value={formatDistance(routeResult.largestCameraGapKm)} /><Stat label="RECENT IMAGES" value={routeResult.recentCameraPercent === null ? 'Unknown' : routeResult.recentCameraPercent.toFixed(0) + '%'} note="Source capture timestamps unavailable" /><Stat label="DIRECTION" value={routeDirection === 'forward' ? 'Forward' : 'Reversed'} /></div>
               <div className="ci-coverage-note"><Activity size={15} /><span>Coverage describes camera positions only. It does not indicate road conditions or route safety.</span></div>
               <div className="ci-section-title"><strong>Along your route</strong><div className="ci-section-actions"><span>{routeRows.length} observations</span>{routeRows.length > 1 && <button onClick={() => openWall(routeRows)}><Layers3 size={13} /> Open route wall</button>}</div></div>
-              {routeRows.length ? <div className="ci-camera-list">{routeRows.map((camera, index) => <CameraRow key={camera.id} camera={camera} index={index} onOpen={openCamera} distance={formatDistance(camera.distanceKm || 0) + ' off route'} />)}</div>
+              {routeRows.length ? <><div className="ci-camera-list">{visibleRouteRows.map((camera, index) => <CameraRow key={camera.id} camera={camera} index={index} onOpen={openCamera} distance={formatDistance(camera.distanceAlongRouteKm || 0) + ' along · ' + formatDistance(camera.distanceKm || 0) + ' off'} />)}</div>{routeRows.length > 40 && <button className="ci-show-more" onClick={() => setShowAllRouteCameras(value => !value)}>{showAllRouteCameras ? 'Show first 40' : 'Show all ' + routeRows.length + ' cameras'}</button>}</>
                 : <div className="ci-empty"><Camera size={21} /><strong>No cameras intersect this route corridor</strong><span>Draw a path closer to mapped camera locations to inspect a corridor.</span></div>}
             </> : <div className="ci-empty ci-empty-start"><Route size={23} /><strong>Trace the journey you want to inspect</strong><span>Draw a path on the map. Camera order follows the direction in which you draw it.</span></div>}
           </>}
@@ -391,9 +416,9 @@ export default function CameraIntelligenceWorkspace() {
               <div className="ci-location-card"><div><span className="ci-eyebrow">SELECTED BOUNDARY</span><strong>{selectedArea.name}</strong><small>{formatArea(selectedArea.areaKm2)} · {selectedArea.perimeterKm.toFixed(1)} km perimeter</small></div><button className="ci-icon-button" onClick={() => { setAreas(items => items.filter(item => item.id !== selectedArea.id)); setSelectedAreaId(null); }} aria-label="Remove area"><Trash2 size={16} /></button></div>
               <div className="ci-stat-grid"><Stat label="INSIDE AREA" value={String(areaResult.inside.length)} /><Stat label="NEAR OUTSIDE" value={String(areaResult.nearOutside.length)} note="Within 5 km of boundary" /></div>
               <div className="ci-coverage-note"><Activity size={15} /><span>Camera positions are grouped inside or near the boundary. This is not a safety assessment.</span></div>
-              <div className="ci-section-title"><strong>Area observations</strong><div className="ci-section-actions"><span>{areaRows.length} cameras</span>{areaRows.length > 1 && <button onClick={() => openWall(areaRows)}><Layers3 size={13} /> Open area wall</button>}</div></div>
+              <div className="ci-section-title"><strong>{areaResult.inside.length ? 'Area observations' : 'Nearest outside the area'}</strong><div className="ci-section-actions"><span>{areaRows.length} cameras</span>{areaRows.length > 1 && <button onClick={() => openWall(areaRows)}><Layers3 size={13} /> Open area wall</button>}</div></div>
               {areaRows.length ? <div className="ci-camera-list">{areaRows.map((camera, index) => <CameraRow key={camera.id} camera={camera} index={index} onOpen={openCamera} distance={areaResult.inside.some(item => item.id === camera.id) ? 'Inside boundary' : formatDistance(camera.distanceKm || 0) + ' outside'} />)}</div>
-                : <div className="ci-empty"><Camera size={21} /><strong>No public cameras in or near this area</strong><span>Try a larger boundary or another location.</span></div>}
+                : <div className="ci-empty"><Camera size={21} /><strong>No public cameras found in the indexed catalogue</strong><span>No cameras are available inside or near this boundary. This is a coverage gap, not evidence that the area is clear.</span></div>}
             </> : <div className="ci-empty ci-empty-start"><Focus size={23} /><strong>Define an area to inspect</strong><span>Choose a shape, then draw on the map.</span></div>}
             {areas.length > 1 && <div className="ci-saved-shapes">{areas.map(shape => <button key={shape.id} className={selectedAreaId === shape.id ? 'active' : ''} onClick={() => setSelectedAreaId(shape.id)}>{shape.name}<span>{formatArea(shape.areaKm2)}</span></button>)}</div>}
           </>}
