@@ -75,3 +75,11 @@ export function refreshInterval(kind: PreviewKind): number {
   if (kind === 'mp4') return 60000;
   return 0;
 }
+
+
+/** Honest short label for the media a map tile is actually rendering. */
+export function previewLabel(kind: PreviewKind): string {
+  if (kind === 'jpg') return 'SNAPSHOT';
+  if (kind === 'mp4') return 'VIDEO CLIP';
+  return 'LIVE STREAM';
+}
