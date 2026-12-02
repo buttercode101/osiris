@@ -18,6 +18,7 @@ describe('camera coordinate and image provenance', () => {
   it('never treats a missing image capture timestamp as recent', () => {
     expect(imageFreshness(null, 1_000_000)).toBe('unknown');
     expect(imageFreshness(undefined, 1_000_000)).toBe('unknown');
+    expect(imageFreshness(0, 1_000_000)).toBe('very-stale');
   });
 
   it('classifies source capture time independently of fetch time', () => {
@@ -83,6 +84,16 @@ describe('route projection and coverage', () => {
     const reverse = camerasAlongRoute(cameras, [...route].reverse(), 3).cameras.map(x => x.camera.id);
     expect(forward).toEqual(['west', 'east']);
     expect(reverse).toEqual(['east', 'west']);
+  });
+
+  it('counts only source-timestamped cameras in the recent sample metric', () => {
+    const now = 1_000_000;
+    const coverage = routeCoverage(route, [
+      cam('recent', 0, 0.5, { imageTimestamp: now - 5 * 60_000 }),
+      cam('stale', 0, 1.5, { imageTimestamp: now - 20 * 60_000 }),
+    ], now);
+    expect(coverage.recentCameras).toBe(1);
+    expect(coverage.recentCameraPercent).toBe(50);
   });
 
   it('reports camera density and endpoint-inclusive largest gaps without inventing freshness', () => {
