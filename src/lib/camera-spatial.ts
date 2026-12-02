@@ -236,9 +236,10 @@ export function camerasInArea<T extends SpatialCamera>(
   ring: readonly LngLat[],
   outsideNearKm = 5,
 ) {
-  if (!isSimpleRing(ring) || !Number.isFinite(outsideNearKm) || outsideNearKm < 0) return { inside: [] as T[], nearOutside: [] as LocatedCamera<T>[] };
+  if (!isSimpleRing(ring) || !Number.isFinite(outsideNearKm) || outsideNearKm < 0) return { inside: [] as T[], nearOutside: [] as LocatedCamera<T>[], nearestOutside: [] as LocatedCamera<T>[] };
   const inside: T[] = [];
   const nearOutside: LocatedCamera<T>[] = [];
+  const outside: LocatedCamera<T>[] = [];
   const closedRing = ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
     ? [...ring]
     : [...ring, ring[0]];
@@ -253,10 +254,15 @@ export function camerasInArea<T extends SpatialCamera>(
     for (const [a, b] of boundarySegments) {
       distanceKm = Math.min(distanceKm, projectToSegment(point, a, b).offsetKm);
     }
-    if (distanceKm <= outsideNearKm) nearOutside.push({ camera, distanceKm });
+    const located = { camera, distanceKm };
+    outside.push(located);
+    if (distanceKm <= outsideNearKm) nearOutside.push(located);
   }
-  nearOutside.sort((a, b) => a.distanceKm - b.distanceKm || String(a.camera.id).localeCompare(String(b.camera.id)));
-  return { inside, nearOutside };
+  const byDistance = (a: LocatedCamera<T>, b: LocatedCamera<T>) =>
+    a.distanceKm - b.distanceKm || String(a.camera.id).localeCompare(String(b.camera.id));
+  nearOutside.sort(byDistance);
+  outside.sort(byDistance);
+  return { inside, nearOutside, nearestOutside: outside.slice(0, 4) };
 }
 
 /** Summarise real camera positions; gaps include route endpoints. */

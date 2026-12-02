@@ -58,6 +58,8 @@ describe('area selection', () => {
     expect(pointInCameraArea([1, 1], ring)).toBe(true);
     expect(pointInCameraArea([2, 1], ring)).toBe(true);
     expect(pointInCameraArea([3, 1], ring)).toBe(false);
+    expect(pointInCameraArea([0, 0], ring)).toBe(true);
+    expect(pointInCameraArea([3, 1], ring.slice(0, -1))).toBe(false);
   });
 
   it('rejects self-crossing and repeated-vertex boundaries', () => {
@@ -73,6 +75,10 @@ describe('area selection', () => {
     const result = camerasInArea([cam('inside', 1, 1), cam('outside', 1, 2.01), cam('far', 1, 5)], ring, 2);
     expect(result.inside.map(x => x.id)).toEqual(['inside']);
     expect(result.nearOutside.map(x => x.camera.id)).toEqual(['outside']);
+    expect(result.nearestOutside.map(x => x.camera.id)).toEqual(['outside', 'far']);
+    const remote = camerasInArea([cam('remote', 1, 20)], ring, 2);
+    expect(remote.nearOutside).toEqual([]);
+    expect(remote.nearestOutside.map(x => x.camera.id)).toEqual(['remote']);
   });
 });
 
