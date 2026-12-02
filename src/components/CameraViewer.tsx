@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ExternalLink, RefreshCw, MapPin, Camera, CameraOff, Maximize2, PlayCircle } from 'lucide-react';
 import Hls from 'hls.js';
-import { isHostedOffPlatform, liveFeedAtSource, localEmbed, needsResolution, offPlatformView } from '@/lib/camera-feed';
+import { feedPresentation, isHostedOffPlatform, liveFeedAtSource, localEmbed, needsResolution, offPlatformView } from '@/lib/camera-feed';
 import { registerVideo, showLook } from '@/lib/vision/store';
 import CameraVision, { VisionReport } from './CameraVision';
 
@@ -129,6 +129,7 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
   const streamUrl: string | undefined = resolvedEmbed || camera?.stream_url;
   const view = offPlatformView({ hostedOffPlatform, resolving, resolvedEmbed, offline });
   const externalOnly = view !== 'inline';
+  const presentation = feedPresentation(streamType, { resolvedEmbed: Boolean(resolvedEmbed), liveAtSource: Boolean(watchLiveUrl) });
 
   useEffect(() => {
     if (!camera) return;
@@ -254,7 +255,7 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
                       <RefreshCw className="w-2.5 h-2.5 text-[var(--text-secondary)]" />
                     </button>
                   )}
-                  {camera.lat && camera.lng && (
+                  {Number.isFinite(camera.lat) && Number.isFinite(camera.lng) && (
                     <button onClick={() => onLocate?.(camera.lat, camera.lng)} className="p-1 rounded-sm bg-white/5 border border-white/10 hover:bg-[var(--gold-primary)]/20 hover:border-[var(--gold-primary)] transition-all" title="Fly to location">
                       <MapPin className="w-2.5 h-2.5 text-[var(--text-secondary)]" />
                     </button>
@@ -274,7 +275,7 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
                   <span>{camera.lat?.toFixed(4)}, {camera.lng?.toFixed(4)}</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span>{currentTime}</span>
+                  <span title="Current UTC clock, not the camera capture time">UTC NOW {currentTime}</span>
                   <span className="text-[var(--gold-primary)]">SECURE UPLINK</span>
                 </div>
               </div>
@@ -303,7 +304,7 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
                       <RefreshCw className="w-3 h-3 text-[var(--text-secondary)] hover:text-[var(--gold-primary)]" />
                     </button>
                   )}
-                  {camera.lat && camera.lng && (
+                  {Number.isFinite(camera.lat) && Number.isFinite(camera.lng) && (
                     <button onClick={() => onLocate?.(camera.lat, camera.lng)} className="p-1.5 rounded-sm bg-white/5 border border-white/10 hover:bg-[var(--gold-primary)]/20 hover:border-[var(--gold-primary)] transition-all" title="Fly to location">
                       <MapPin className="w-3 h-3 text-[var(--text-secondary)] hover:text-[var(--gold-primary)]" />
                     </button>
@@ -425,9 +426,9 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
             {/* Live indicator */}
             {!error && !loading && !externalOnly && (
               <div className="absolute top-3 left-3 flex items-center gap-2 bg-black/80 border border-[var(--gold-primary)]/50 px-2 py-1 shadow-[0_0_10px_rgba(0,0,0,0.8)]">
-                <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_#ef4444]" />
+                <div className={`w-1.5 h-1.5 rounded-full ${presentation.live ? 'bg-red-500 animate-pulse shadow-[0_0_8px_#ef4444]' : 'bg-white/50'}`} />
                 <span className="text-[9px] font-mono text-white tracking-[0.2em]">
-                  {watchLiveUrl ? 'SNAPSHOT' : streamType === 'jpg' ? 'LIVE SAT-LINK' : 'LIVE FEED'}
+                  {presentation.label}
                 </span>
               </div>
             )}
@@ -474,7 +475,7 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
                   <span className="text-[9px] text-[var(--text-muted)] font-mono tracking-widest">STATUS</span>
                   {/* Nothing is being received locally for an external feed — don't claim otherwise. */}
                   <span className={`text-[9px] font-mono tracking-widest ${externalOnly ? 'text-[var(--gold-primary)]' : 'text-[var(--alert-green)]'}`}>
-                    {view === 'offline' ? (gone ? 'REMOVED BY SOURCE' : 'OFF AIR AT SOURCE') : watchLiveUrl ? 'LIVE VIDEO AT SOURCE' : externalOnly ? 'HOSTED OFF-PLATFORM' : 'ACTIVE / RECORDING'}
+                    {view === 'offline' ? (gone ? 'REMOVED BY SOURCE' : 'OFF AIR AT SOURCE') : externalOnly ? 'HOSTED OFF-PLATFORM' : presentation.status}
                   </span>
                 </div>
               </div>

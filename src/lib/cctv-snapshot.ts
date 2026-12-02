@@ -42,7 +42,7 @@ export async function readSnapshot(): Promise<SnapshotFile | null> {
   // state that leaks between cases if a read lands late.
   if (process.env.OSIRIS_CCTV_SNAPSHOT === 'off') return null;
   try {
-    const raw = await readFile(snapshotPath(), 'utf8');
+    const raw = await readFile(/*turbopackIgnore: true*/ snapshotPath(), 'utf8');
     const parsed = JSON.parse(raw) as SnapshotFile;
     if (![1, SNAPSHOT_VERSION].includes(parsed?.version) || !parsed.regions) return null;
     if (parsed.version === SNAPSHOT_VERSION) return parsed;
@@ -64,10 +64,10 @@ export async function writeSnapshot(regions: RegionCameras): Promise<void> {
   if (process.env.OSIRIS_CCTV_SNAPSHOT === 'off') return;
   const path = snapshotPath();
   const payload: SnapshotFile = { version: SNAPSHOT_VERSION, builtAt: Date.now(), regions };
-  await mkdir(dirname(path), { recursive: true });
+  await mkdir(/*turbopackIgnore: true*/ dirname(path), { recursive: true });
   const temporary = `${path}.${process.pid}.tmp`;
-  await writeFile(temporary, JSON.stringify(payload));
-  await rename(temporary, path);
+  await writeFile(/*turbopackIgnore: true*/ temporary, JSON.stringify(payload));
+  await rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ path);
 }
 
 export interface Payload {

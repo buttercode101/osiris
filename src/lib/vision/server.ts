@@ -25,7 +25,10 @@ function model() {
     loaded = (async () => {
       const ort = await import('onnxruntime-web');
       ort.env.wasm.numThreads = 1;
-      const session = await ort.InferenceSession.create(await readFile(join(process.cwd(), MODEL.path)), { graphOptimizationLevel: 'all' });
+      // Keep the model path statically visible to Next's output-file tracer. MODEL.path is
+      // shared with the browser, but passing it through join() hides the literal
+      // from Turbopack and makes the server trace the entire repository.
+      const session = await ort.InferenceSession.create(await readFile(join(process.cwd(), 'public/vendor/yolox/0.1.1rc0/yolox_nano.onnx')), { graphOptimizationLevel: 'all' });
       return { ort, session };
     })();
     // A failed load is tried again next time rather than remembered.

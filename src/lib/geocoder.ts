@@ -82,7 +82,7 @@ function ensureLoaded(): Promise<void> {
   loaded ??= (async () => {
     if (process.env.OSIRIS_GEOCODER_CACHE === 'off') return;
     try {
-      const raw = await fs.readFile(snapshotPath(), 'utf8');
+      const raw = await fs.readFile(/*turbopackIgnore: true*/ snapshotPath(), 'utf8');
       const saved = JSON.parse(raw) as Record<string, Entry>;
       const now = Date.now();
       for (const [key, entry] of Object.entries(saved)) {
@@ -111,10 +111,10 @@ function scheduleSave() {
 async function save(): Promise<void> {
   const path = snapshotPath();
   try {
-    await fs.mkdir(dirname(path), { recursive: true });
+    await fs.mkdir(/*turbopackIgnore: true*/ dirname(path), { recursive: true });
     const temporary = `${path}.${process.pid}.tmp`;
-    await fs.writeFile(temporary, JSON.stringify(Object.fromEntries(cache)), 'utf8');
-    await fs.rename(temporary, path);
+    await fs.writeFile(/*turbopackIgnore: true*/ temporary, JSON.stringify(Object.fromEntries(cache)), 'utf8');
+    await fs.rename(/*turbopackIgnore: true*/ temporary, /*turbopackIgnore: true*/ path);
   } catch (error) {
     console.warn('[OSIRIS] Could not save the place cache:', error);
   }

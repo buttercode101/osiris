@@ -4,6 +4,8 @@ import { cachedSource, isStale, peekSource, seedSource } from '@/lib/sourceCache
 import { buildPayload, clearPayload, getPayload, readSnapshot, writeSnapshot, type Payload, type RegionCameras } from '@/lib/cctv-snapshot';
 import { createPool } from '@/lib/fetch-pool';
 import { inBox, parseBox } from '@/lib/cutout';
+import { destination } from '@/lib/geo';
+import { nearestCameras } from '@/lib/camera-spatial';
 
 export const maxDuration = 60;
 import { fetchAsfinagCameras } from './asfinag';
@@ -846,7 +848,7 @@ async function collectRegions(regions: string[]): Promise<{ cameras: Record<stri
 }
 
 // Determine which regions to fetch based on viewport bounds
-function getRegionsForBounds(lat: number, lng: number, radius: number): string[] {
+function getRegionsForBounds(lat: number, lng: number, radius: number, fallback = true): string[] {
   const regions: string[] = [];
   // UK
   if (lat > 49 && lat < 61 && lng > -8 && lng < 2) regions.push('uk');
@@ -1040,8 +1042,23 @@ function getRegionsForBounds(lat: number, lng: number, radius: number): string[]
   if (lat > 11 && lat < 52 && lng > -124 && lng < -59) regions.push('public-webcams-americas');
   if (lat > -35 && lat < 62 && lng > 30 && lng < 152) regions.push('public-webcams-rest');
 
-  return regions.length > 0 ? regions : ['uk', 'us-east']; // Default fallback
+  return regions.length > 0 ? regions : fallback ? ['uk', 'us-east'] : []; // Default fallback
 }
+
+/** Include source regions touched by the radius, not just the region under its centre. */
+function getRegionsForRadius(lat: number, lng: number, radiusKm: number): string[] {
+  const regions = new Set(getRegionsForBounds(lat, lng, radiusKm, false));
+  // Sample three rings so a compact source region inside a larger radius is
+  // not missed merely because it does not intersect the outer circumference.
+  for (const fraction of [0.25, 0.5, 1]) {
+    for (let bearing = 0; bearing < 360; bearing += 22.5) {
+      const [edgeLng, edgeLat] = destination([lng, lat], bearing, radiusKm * fraction);
+      for (const region of getRegionsForBounds(edgeLat, edgeLng, radiusKm, false)) regions.add(region);
+    }
+  }
+  return [...regions];
+}
+
 
 /** How old the prebuilt world payload may get before a rebuild is kicked off. */
 const PAYLOAD_REFRESH_MS = 5 * 60 * 1000;
@@ -1087,9 +1104,22 @@ export async function GET(request: Request) {
     await ensureRestored();
     const { searchParams } = new URL(request.url);
     const region = searchParams.get('region');
-    const lat = parseFloat(searchParams.get('lat') || '0');
-    const lng = parseFloat(searchParams.get('lng') || '0');
-    const radius = parseFloat(searchParams.get('radius') || '10');
+    const hasLat = searchParams.has('lat');
+    const hasLng = searchParams.has('lng');
+    if (hasLat !== hasLng) return NextResponse.json({ cameras: [], total: 0, error: 'lat and lng must be supplied together' }, { status: 400 });
+    const hasLocation = hasLat && hasLng;
+    const latValue = searchParams.get('lat');
+    const lat = hasLocation ? Number(latValue) : 0;
+    const lngValue = searchParams.get('lng');
+    const lng = hasLocation ? Number(lngValue) : 0;
+    const radiusValue = searchParams.get('radius');
+    const radius = radiusValue === null ? 10 : Number(radiusValue);
+    if (hasLocation && (!latValue?.trim() || !lngValue?.trim() || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)) {
+      return NextResponse.json({ cameras: [], total: 0, error: 'lat/lng must be valid WGS84 coordinates' }, { status: 400 });
+    }
+    if (hasLocation && (radiusValue !== null && !radiusValue.trim() || !Number.isFinite(radius) || radius < 0 || radius > 2000)) {
+      return NextResponse.json({ cameras: [], total: 0, error: 'radius must be between 0 and 2000 km' }, { status: 400 });
+    }
 
     /* A cut-out asks for the cameras standing in its box. They are read from
        the whole catalogue, since a box can straddle regions, and only the
@@ -1122,14 +1152,14 @@ export async function GET(request: Request) {
       regionsToFetch = Object.keys(REGION_FETCHERS);
     } else if (region) {
       regionsToFetch = region.split(',').filter(r => r in REGION_FETCHERS);
-    } else if (lat !== 0 || lng !== 0) {
-      regionsToFetch = getRegionsForBounds(lat, lng, radius);
+    } else if (hasLocation) {
+      regionsToFetch = getRegionsForRadius(lat, lng, radius);
     } else {
       // Default: load all regions for global coverage
       regionsToFetch = Object.keys(REGION_FETCHERS);
     }
 
-    if (regionsToFetch.length === ALL_REGIONS().length) {
+    if (!hasLocation && regionsToFetch.length === ALL_REGIONS().length) {
       const ready = getPayload();
       if (ready) {
         void persistCatalogue();
@@ -1143,21 +1173,29 @@ export async function GET(request: Request) {
 
     const collected = await collectRegions(regionsToFetch);
 
-    const allCameras: any[] = [];
+    const collectedCameras: any[] = [];
     const sources: Record<string, number> = {};
     const pendingRegions = collected.pending;
 
     for (const region of regionsToFetch) {
-      for (const cam of collected.cameras[region] ?? []) {
-        allCameras.push(cam);
-        sources[cam.source] = (sources[cam.source] || 0) + 1;
-      }
+      collectedCameras.push(...(collected.cameras[region] ?? []));
+    }
+
+    // Proximity is an actual radius query, not merely a region selector.
+    // Distances are measured from the requested point and included per camera.
+    const allCameras = hasLocation
+      ? nearestCameras(collectedCameras, [lng, lat], radius).map(({ camera, distanceKm }) => ({ ...camera, distanceKm }))
+      : collectedCameras;
+
+    for (const cam of allCameras) {
+      const source = typeof cam.source === 'string' ? cam.source : 'Unknown source';
+      sources[source] = (sources[source] || 0) + 1;
     }
 
     /* Cache what was just assembled, so the next caller is served the
        prebuilt bytes instead of paying to build them again — and so the
        catalogue reaches disk even when no payload existed to begin with. */
-    if (regionsToFetch.length === ALL_REGIONS().length) {
+    if (!hasLocation && regionsToFetch.length === ALL_REGIONS().length) {
       const built = rebuildPayload();
       if (built) {
         void persistCatalogue();
