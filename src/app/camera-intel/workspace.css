@@ -34,7 +34,7 @@
 .ci-primary-button{flex:1;min-height:42px;padding:0 13px;display:flex;align-items:center;justify-content:center;gap:9px;background:#d4bd8a;color:#191a17;font-size:12px;font-weight:700;transition:background .18s,transform .18s}
 .ci-primary-button:hover{background:#e3d0a5;transform:translateY(-1px)}
 .ci-primary-button:active{transform:translateY(0)}
-.ci-icon-button{width:38px;height:38px;display:grid;place-items:center;flex:0 0 auto;background:#1b2020;border:1px solid rgba(255,255,255,.12);color:#d0cec5;transition:all .18s}
+.ci-secondary-button{min-height:42px;padding:0 11px;display:flex;align-items:center;justify-content:center;gap:7px;background:#1c2221;border:1px solid rgba(255,255,255,.13);color:#d2d0c6;font-size:10px;font-weight:600;white-space:nowrap;transition:all .18s}.ci-secondary-button:hover{background:#29302d;border-color:rgba(205,178,122,.45);color:#ead6a9}.ci-directions-wrap{margin:12px 0 16px;border:1px solid rgba(255,255,255,.1);background:#111615;overflow:hidden}.ci-directions-wrap .glass-panel{width:100%;max-height:70vh;box-shadow:none;border:0}.ci-directions-wrap input{min-width:0}.ci-icon-button{width:38px;height:38px;display:grid;place-items:center;flex:0 0 auto;background:#1b2020;border:1px solid rgba(255,255,255,.12);color:#d0cec5;transition:all .18s}
 .ci-icon-button:hover{background:#292f2e;border-color:rgba(214,189,133,.5);color:#f2e3bf}
 .ci-hint{font-size:10px;line-height:1.5;color:#888b85;margin:9px 0 14px}
 .ci-location-card{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:13px 0;padding:13px;background:#171c1c;border:1px solid rgba(255,255,255,.08)}
@@ -116,7 +116,7 @@
   .ci-mode-switch{padding:8px 9px;gap:4px}.ci-mode-switch button{min-height:38px;gap:5px;font-size:10px}.ci-mode-switch button svg{width:14px;height:14px}
   .ci-mode-intro{padding:10px 15px}.ci-mode-intro p{font-size:10px}
   .ci-mode-content{padding:12px 13px 18px}
-  .ci-primary-button{min-height:40px;font-size:11px}
+  .ci-primary-button{min-height:40px;font-size:11px}.ci-secondary-button{min-height:40px;padding:0 8px;font-size:9px;gap:5px}
   .ci-stat{min-height:68px;padding:9px}.ci-stat strong{font-size:15px}
   .ci-panel-footer{padding:8px 11px calc(9px + env(safe-area-inset-bottom))}
   .ci-map-tools{right:10px;bottom:calc(72vh + 18px);gap:5px}
