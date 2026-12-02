@@ -24,11 +24,13 @@ const DirectionsBar = dynamic(() => import('@/components/DirectionsBar'), { ssr:
 type Mode = 'incident' | 'route' | 'area';
 type CameraRecord = CameraCardProps['camera'] & SpatialCamera & { distanceKm?: number };
 type Pin = { lat: number; lng: number; createdAt: number; cameraIds: string[] };
-type SavedRoute = { id: string; name: string; coordinates: [number, number][]; savedAt: number };
-type SavedArea = { id: string; name: string; shape: DrawnShape; savedAt: number };
+type SavedRoute = { id: string; name: string; coordinates: [number, number][]; savedAt: number; lastUsedAt?: number };
+type SavedArea = { id: string; name: string; shape: DrawnShape; savedAt: number; lastUsedAt?: number };
 type Stored = { routes: SavedRoute[]; areas: SavedArea[] };
 const INCIDENT_STORE_KEY = 'osiris.camera-incidents.v1';
 const RECENT_WINDOW_MS = 120 * 60 * 1000;
+const MAX_SAVED_ROUTES = 50;
+const MAX_SAVED_AREAS = 20;
 const PRESET_CORRIDORS = [
   { id: 'n1-joburg-bloemfontein', label: 'N1 · Johannesburg → Bloemfontein', from: { lat: -26.2041, lng: 28.0473 }, to: { lat: -29.0852, lng: 26.1596 } },
   { id: 'n3-joburg-durban', label: 'N3 · Johannesburg → Durban', from: { lat: -26.2041, lng: 28.0473 }, to: { lat: -29.8587, lng: 31.0218 } },
@@ -152,7 +154,7 @@ export default function CameraIntelligenceWorkspace() {
   useEffect(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') as Stored;
-      setSaved({ routes: Array.isArray(parsed.routes) ? parsed.routes.slice(0, 3) : [], areas: Array.isArray(parsed.areas) ? parsed.areas.slice(0, 2) : [] });
+      setSaved({ routes: Array.isArray(parsed.routes) ? parsed.routes.slice(0, MAX_SAVED_ROUTES) : [], areas: Array.isArray(parsed.areas) ? parsed.areas.slice(0, MAX_SAVED_AREAS) : [] });
       const recent = JSON.parse(localStorage.getItem(INCIDENT_STORE_KEY) || '[]') as Pin[];
       setRecentIncidents(Array.isArray(recent) ? recent.filter(pin => Number.isFinite(pin.createdAt) && Date.now() - pin.createdAt <= RECENT_WINDOW_MS).slice(0, 20) : []);
     } catch { /* Invalid device data is ignored. */ }
@@ -303,9 +305,19 @@ export default function CameraIntelligenceWorkspace() {
     const name = saveName.trim();
     if (!name) { setNotice('Enter a name before saving.'); return; }
     if (mode === 'route' && routeCoordinates.length >= 2) {
-      setSaved(previous => ({ ...previous, routes: [{ id: makeId(), name, coordinates: routeCoordinates, savedAt: Date.now() }, ...previous.routes.filter(item => item.name !== name)].slice(0, 3) }));
+      const existing = saved.routes.find(item => item.name === name);
+      if (!existing && saved.routes.length >= MAX_SAVED_ROUTES) { setNotice('Saved route limit reached. Delete an older route to make room.'); return; }
+      setSaved(previous => {
+        const old = previous.routes.find(item => item.name === name);
+        return { ...previous, routes: [{ id: old?.id ?? makeId(), name, coordinates: routeCoordinates, savedAt: Date.now(), lastUsedAt: old?.lastUsedAt }, ...previous.routes.filter(item => item.name !== name)].slice(0, MAX_SAVED_ROUTES) };
+      });
     } else if (mode === 'area' && selectedArea) {
-      setSaved(previous => ({ ...previous, areas: [{ id: makeId(), name, shape: { ...selectedArea, name }, savedAt: Date.now() }, ...previous.areas.filter(item => item.name !== name)].slice(0, 2) }));
+      const existing = saved.areas.find(item => item.name === name);
+      if (!existing && saved.areas.length >= MAX_SAVED_AREAS) { setNotice('Saved area limit reached. Delete an older area to make room.'); return; }
+      setSaved(previous => {
+        const old = previous.areas.find(item => item.name === name);
+        return { ...previous, areas: [{ id: old?.id ?? makeId(), name, shape: { ...selectedArea, name }, savedAt: Date.now(), lastUsedAt: old?.lastUsedAt }, ...previous.areas.filter(item => item.name !== name)].slice(0, MAX_SAVED_AREAS) };
+      });
     } else { setNotice('Create a route or area before saving.'); return; }
     setSaveName(''); setNotice('Saved on this device. No account required.');
   };
@@ -333,6 +345,11 @@ export default function CameraIntelligenceWorkspace() {
     if (kind === 'route') setSaved(previous => ({ ...previous, routes: previous.routes.filter(item => item.id !== id) }));
     else setSaved(previous => ({ ...previous, areas: previous.areas.filter(item => item.id !== id) }));
   };
+  const savedItems = [
+    ...saved.routes.map(item => ({ ...item, kind: 'route' as const })),
+    ...saved.areas.map(item => ({ ...item, kind: 'area' as const })),
+  ].sort((a, b) => (b.lastUsedAt ?? b.savedAt) - (a.lastUsedAt ?? a.savedAt));
+
   const modeCopy = {
     incident: { number: '01', title: 'Incident view', description: 'Inspect public camera observations around a location.' },
     route: { number: '02', title: 'Route view', description: 'Follow the path in travel direction and see where cameras stop.' },
@@ -447,9 +464,18 @@ export default function CameraIntelligenceWorkspace() {
           </div>
           <button className="ci-saved-toggle" onClick={() => setShowSaved(value => !value)}><Bookmark size={14} /> Saved routes & areas <ChevronDown size={14} className={showSaved ? 'ci-rotate' : ''} /></button>
           <AnimatePresence>{showSaved && <motion.div className="ci-saved-list" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}>
-            {[...saved.routes.map(item => ({ ...item, kind: 'route' as const })), ...saved.areas.map(item => ({ ...item, kind: 'area' as const }))].length === 0 ? <p>No saved items on this device yet.</p>
-              : [...saved.routes.map(item => ({ ...item, kind: 'route' as const })), ...saved.areas.map(item => ({ ...item, kind: 'area' as const }))].map(item => <div className="ci-saved-item" key={item.id}>
-                <button onClick={() => { if (item.kind === 'route') { setRouteCoordinates(item.coordinates); setMode('route'); } else { setAreas(previous => [...previous.filter(shape => shape.id !== item.shape.id), item.shape]); setSelectedAreaId(item.shape.id); setMode('area'); } setShowSaved(false); }}>
+            {savedItems.length === 0 ? <p>No saved items on this device yet.</p>
+              : savedItems.map(item => <div className="ci-saved-item" key={item.id}>
+                <button onClick={() => {
+                  if (item.kind === 'route') {
+                    setRouteCoordinates(item.coordinates); setMode('route');
+                    setSaved(previous => ({ ...previous, routes: previous.routes.map(route => route.id === item.id ? { ...route, lastUsedAt: Date.now() } : route) }));
+                  } else {
+                    setAreas(previous => [...previous.filter(shape => shape.id !== item.shape.id), item.shape]); setSelectedAreaId(item.shape.id); setMode('area');
+                    setSaved(previous => ({ ...previous, areas: previous.areas.map(area => area.id === item.id ? { ...area, lastUsedAt: Date.now() } : area) }));
+                  }
+                  setShowSaved(false);
+                }}>
                   {item.kind === 'route' ? <Route size={14} /> : <Focus size={14} />}{item.name}</button>
                 <button onClick={() => deleteSaved(item.kind, item.id)} aria-label={'Delete ' + item.name}><Trash2 size={14} /></button>
               </div>)}
