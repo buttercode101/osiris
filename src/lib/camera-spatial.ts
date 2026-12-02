@@ -101,6 +101,10 @@ function pointOnSegment(point: LngLat, a: LngLat, b: LngLat, epsilon = 1e-9): bo
   if (Math.abs(cross) > epsilon) return false;
   const dot = (point[0] - a[0]) * (b[0] - a[0]) + (point[1] - a[1]) * (b[1] - a[1]);
   const lengthSq = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+  if (lengthSq <= epsilon * epsilon) {
+    const dx = point[0] - a[0], dy = point[1] - a[1];
+    return dx * dx + dy * dy <= epsilon * epsilon;
+  }
   return dot >= -epsilon && dot <= lengthSq + epsilon;
 }
 
@@ -149,10 +153,12 @@ export function isSimpleRing(ring: readonly LngLat[]): boolean {
 }
 
 export function pointInCameraArea(point: LngLat, ring: readonly LngLat[]): boolean {
-  if (ring.length < 3 || !point.every(Number.isFinite)) return false;
+  const vertices = ring.length > 3 && ring[0][0] === ring[ring.length - 1][0] &&
+    ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring;
+  if (vertices.length < 3 || !point.every(Number.isFinite)) return false;
   let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[j], b = ring[i];
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+    const a = vertices[j], b = vertices[i];
     if (pointOnSegment(point, a, b)) return true;
     const crosses = (b[1] > point[1]) !== (a[1] > point[1]) &&
       point[0] < ((a[0] - b[0]) * (point[1] - b[1])) / (a[1] - b[1]) + b[0];
