@@ -17,6 +17,7 @@ import { toShape, queryRing, type DrawMode, type DrawProgress, type DrawResult, 
 import type { CameraCardProps } from '@/components/CameraViewer';
 import { previewMedia } from '@/lib/camera-preview';
 import { parseMapLocation } from '@/lib/camera-location';
+import { MAX_SAVED_AREAS, MAX_SAVED_ROUTES, canAddSavedArea, canAddSavedRoute } from '@/lib/camera-workspace-store';
 
 const OsirisMap = dynamic(() => import('@/components/OsirisMap'), { ssr: false });
 const CameraWall = dynamic(() => import('@/components/CameraWall'), { ssr: false });
@@ -30,8 +31,6 @@ type SavedArea = { id: string; name: string; shape: DrawnShape; savedAt: number;
 type Stored = { routes: SavedRoute[]; areas: SavedArea[] };
 const INCIDENT_STORE_KEY = 'osiris.camera-incidents.v1';
 const RECENT_WINDOW_MS = 120 * 60 * 1000;
-const MAX_SAVED_ROUTES = 3;
-const MAX_SAVED_AREAS = 2;
 const PRESET_CORRIDORS = [
   { id: 'n1-joburg-bloemfontein', label: 'N1 · Johannesburg → Bloemfontein', from: { lat: -26.2041, lng: 28.0473 }, to: { lat: -29.0852, lng: 26.1596 } },
   { id: 'n3-joburg-durban', label: 'N3 · Johannesburg → Durban', from: { lat: -26.2041, lng: 28.0473 }, to: { lat: -29.8587, lng: 31.0218 } },
@@ -282,14 +281,14 @@ export default function CameraIntelligenceWorkspace() {
     if (!name) { setNotice('Enter a name before saving.'); return; }
     if (mode === 'route' && routeCoordinates.length >= 2) {
       const existing = saved.routes.find(item => item.name === name);
-      if (!existing && saved.routes.length >= MAX_SAVED_ROUTES) { setNotice('Saved route limit reached. Delete an older route to make room.'); return; }
+      if (!existing && !canAddSavedRoute(saved.routes.length)) { setNotice('Saved route limit reached. Delete an older route to make room.'); return; }
       setSaved(previous => {
         const old = previous.routes.find(item => item.name === name);
         return { ...previous, routes: [{ id: old?.id ?? makeId(), name, coordinates: routeCoordinates, savedAt: Date.now(), lastUsedAt: old?.lastUsedAt }, ...previous.routes.filter(item => item.name !== name)].slice(0, MAX_SAVED_ROUTES) };
       });
     } else if (mode === 'area' && selectedArea) {
       const existing = saved.areas.find(item => item.name === name);
-      if (!existing && saved.areas.length >= MAX_SAVED_AREAS) { setNotice('Saved area limit reached. Delete an older area to make room.'); return; }
+      if (!existing && !canAddSavedArea(saved.areas.length)) { setNotice('Saved area limit reached. Delete an older area to make room.'); return; }
       setSaved(previous => {
         const old = previous.areas.find(item => item.name === name);
         return { ...previous, areas: [{ id: old?.id ?? makeId(), name, shape: { ...selectedArea, name }, savedAt: Date.now(), lastUsedAt: old?.lastUsedAt }, ...previous.areas.filter(item => item.name !== name)].slice(0, MAX_SAVED_AREAS) };
