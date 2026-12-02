@@ -1,5 +1,7 @@
 'use client';
 
+import './workspace.css';
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -89,7 +91,7 @@ export default function CameraIntelligenceWorkspace() {
   const [mapLayerVisible, setMapLayerVisible] = useState(true);
 
   useEffect(() => loadCameraCatalog(batch => {
-    setCameras(previous => mergeCameraCatalog(previous, batch) as CameraRecord[]);
+    setCameras(previous => mergeCameraCatalog(previous as CatalogCamera[], batch) as CameraRecord[]);
     setCatalogueState('ready');
   }, () => setCatalogueState(previous => previous === 'ready' ? 'partial' : 'error')), []);
 
