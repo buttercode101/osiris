@@ -60,6 +60,18 @@ export function validCameraCoordinate(camera: Pick<SpatialCamera, 'lat' | 'lng'>
     camera.lng >= -180 && camera.lng <= 180;
 }
 
+function uniqueValidCameras<T extends SpatialCamera>(cameras: readonly T[]): T[] {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const camera of cameras) {
+    const id = String(camera?.id ?? '').trim();
+    if (!id || !validCameraCoordinate(camera) || seen.has(id)) continue;
+    seen.add(id);
+    unique.push(camera);
+  }
+  return unique;
+}
+
 export function imageFreshness(imageTimestamp: number | null | undefined, now = Date.now()): ImageFreshness {
   if (typeof imageTimestamp !== 'number' || !Number.isFinite(imageTimestamp) || imageTimestamp > now + 60_000) return 'unknown';
   const age = Math.max(0, now - imageTimestamp!);
@@ -78,8 +90,7 @@ export function nearestCameras<T extends SpatialCamera>(
   if (!Number.isFinite(centre[0]) || !Number.isFinite(centre[1]) ||
       centre[0] < -180 || centre[0] > 180 || centre[1] < -90 || centre[1] > 90 ||
       radiusKm < 0 || limit <= 0) return [];
-  return cameras
-    .filter(validCameraCoordinate)
+  return uniqueValidCameras(cameras)
     .map(camera => ({ camera, distanceKm: haversine(centre, [camera.lng, camera.lat]) }))
     .filter(item => item.distanceKm <= radiusKm)
     .sort((a, b) => a.distanceKm - b.distanceKm || String(a.camera.id).localeCompare(String(b.camera.id)))
@@ -150,8 +161,7 @@ export function camerasAlongRoute<T extends SpatialCamera>(
   if (routeLengthKm === 0) return { routeLengthKm: 0, cameras: [] };
 
   const results: RouteCamera<T>[] = [];
-  for (const camera of cameras) {
-    if (!validCameraCoordinate(camera)) continue;
+  for (const camera of uniqueValidCameras(cameras)) {
     const point: LngLat = [camera.lng, camera.lat];
     let best: RouteCamera<T> | null = null;
     for (let i = 0; i < segmentLengths.length; i++) {
