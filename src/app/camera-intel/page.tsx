@@ -29,7 +29,7 @@ type Stored = { routes: SavedRoute[]; areas: SavedArea[] };
 const EMPTY_DATA = {
   cameras: [], commercial_flights: [], private_flights: [], private_jets: [], military_flights: [],
   earthquakes: [], satellites: [], gdelt: [], gdelt_events: [], cf_outages: [], cf_attacks: [],
-  malware_threats: [], cyber_attacks: [], fires: [], weather_events: [], infrastructure: [],
+  malware_threats: [], cyber_attacks: [], cf_attack_origins: [], fires: [], weather_events: [], infrastructure: [],
   maritime_ports: [], maritime_chokepoints: [], maritime_ships: [], balloons: [], radiation: [],
   submarine_cables: [], live_feeds: [], alert_pins: [],
 };
@@ -154,12 +154,11 @@ export default function CameraIntelligenceWorkspace() {
   const openCamera = useCallback((camera: CameraRecord) => setCameraWall([camera]), []);
   const setIncidentAt = useCallback((lat: number, lng: number) => {
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
-    const list = nearestCameras(cameras, [lng, lat], radius, 40);
-    setIncident({ lat, lng, createdAt: Date.now(), cameraIds: list.map(item => String(item.camera.id)) });
+    setIncident({ lat, lng, createdAt: Date.now(), cameraIds: [] });
     setFlyToLocation({ lat, lng, zoom: 11, ts: Date.now() });
     setMode('incident');
     setNotice('Location set. Nearby camera images are context, not incident verification.');
-  }, [cameras, radius]);
+  }, []);
 
   const refreshIncident = useCallback(async () => {
     if (!incident) return;
@@ -213,7 +212,7 @@ export default function CameraIntelligenceWorkspace() {
     const params = new URLSearchParams(); params.set('mode', mode);
     if (mode === 'incident' && incident) {
       params.set('lat', String(incident.lat)); params.set('lng', String(incident.lng));
-      params.set('at', String(incident.createdAt)); params.set('cams', incident.cameraIds.join(','));
+      params.set('at', String(incident.createdAt)); params.set('cams', (incident.cameraIds.length ? incident.cameraIds : nearestCameras(cameras, [incident.lng, incident.lat], radius, 40).map(item => String(item.camera.id))).join(','));
     } else if (mode === 'route' && routeCoordinates.length >= 2) params.set('path', encode(routeCoordinates));
     else if (mode === 'area' && selectedArea) params.set('shape', encode(selectedArea));
     else { setNotice('Set a pin, draw a route, or define an area before sharing.'); return; }
@@ -282,7 +281,7 @@ export default function CameraIntelligenceWorkspace() {
             <p className="ci-hint">Long-press the map on mobile or right-click twice on desktop to drop a pin.</p>
             {incident ? <>
               <div className="ci-location-card"><div><span className="ci-eyebrow">SELECTED LOCATION</span><strong>{incident.lat.toFixed(5)}, {incident.lng.toFixed(5)}</strong><small>Created {new Date(incident.createdAt).toLocaleString()}</small></div><button className="ci-icon-button" onClick={() => setIncident(null)} aria-label="Clear incident"><X size={16} /></button></div>
-              <div className="ci-radius-control"><label htmlFor="ci-radius">Search radius</label><select id="ci-radius" value={radius} onChange={event => setRadius(Number(event.target.value))}><option value={5}>5 km</option><option value={15}>15 km</option><option value={30}>30 km</option><option value={50}>50 km</option></select></div>
+              <div className="ci-radius-control"><label htmlFor="ci-radius">Search radius</label><select id="ci-radius" value={radius} onChange={event => { setRadius(Number(event.target.value)); setIncident(previous => previous ? { ...previous, cameraIds: [] } : previous); }}><option value={5}>5 km</option><option value={15}>15 km</option><option value={30}>30 km</option><option value={50}>50 km</option></select></div>
               <div className="ci-stat-grid"><Stat label="NEARBY CAMERAS" value={String(incidentRows.length)} note="Nearest first" /><Stat label="IMAGE AGE" value="Unknown" note="Source capture time not supplied" /></div>
               <div className="ci-section-title"><strong>Nearby observations</strong><button onClick={refreshIncident} disabled={refreshing}><RefreshCw size={13} className={refreshing ? 'ci-spin' : ''} /> Refresh</button></div>
               {incidentRows.length ? <div className="ci-camera-list">{incidentRows.map((camera, index) => <CameraRow key={camera.id} camera={camera} index={index} onOpen={openCamera} distance={formatDistance(camera.distanceKm || 0)} />)}</div>
