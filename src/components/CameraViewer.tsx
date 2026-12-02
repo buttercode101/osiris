@@ -426,7 +426,7 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
             {/* Live indicator */}
             {!error && !loading && !externalOnly && (
               <div className="absolute top-3 left-3 flex items-center gap-2 bg-black/80 border border-[var(--gold-primary)]/50 px-2 py-1 shadow-[0_0_10px_rgba(0,0,0,0.8)]">
-                <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shadow-[0_0_8px_#ef4444]" />
+                <div className={`w-1.5 h-1.5 rounded-full ${presentation.live ? 'bg-red-500 animate-pulse shadow-[0_0_8px_#ef4444]' : 'bg-white/50'}`} />
                 <span className="text-[9px] font-mono text-white tracking-[0.2em]">
                   {watchLiveUrl ? 'SNAPSHOT' : streamType === 'jpg' ? 'LIVE SAT-LINK' : 'LIVE FEED'}
                 </span>
