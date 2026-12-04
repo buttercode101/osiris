@@ -30,6 +30,9 @@ jobs:
 
       - run: npm ci
 
+      - name: Install Intel service dependencies
+        run: npm ci --prefix intel
+
       - name: Type-check
         run: npx tsc --noEmit
 
